@@ -1565,3 +1565,32 @@ textarea:focus {
 .theme-row .segmented {
   margin-top: 10px;
 }
+
+/* "Open in another window" (another window is using storage). */
+.elsewhere {
+  min-height: 100dvh;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+  padding: 32px 28px;
+}
+
+.elsewhere .h2-lg {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.elsewhere .btn {
+  min-width: 200px;
+}
+
+/* Exercise name suggestions: every name you've used, scrollable. */
+.suggestions {
+  max-height: min(300px, 45vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* The name box is narrow next to the weight chip; let the list be wider than it. */
+  min-width: min(290px, calc(100vw - 48px));
+}

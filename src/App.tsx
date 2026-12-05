@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { CalendarDays, Dumbbell, ListChecks, Sparkles, TrendingUp } from 'lucide-react';
+import { CalendarDays, Dumbbell, ListChecks, MonitorSmartphone, Sparkles, TrendingUp } from 'lucide-react';
 import { go, useHashRoute } from './hooks';
+import { instance, useInstanceState } from './instance';
 import { isDateKey, todayKey } from './lib/dates';
 import { CoachScreen, ImportScreen } from './screens/CoachScreen';
 import { UpdateBanner } from './components/UpdateBanner';
@@ -49,7 +50,32 @@ const TABS: { tab: Tab; label: string; path: string; icon: ReactNode }[] = [
   { tab: 'coach', label: 'Coach', path: '/coach', icon: <Sparkles size={20} /> },
 ];
 
+/** Shown while another window (installed app or Chrome tab) is using storage. */
+function ElsewhereScreen() {
+  return (
+    <div className="screen elsewhere">
+      <MonitorSmartphone size={40} className="muted" />
+      <div className="h2-lg">Open in another window</div>
+      <p className="muted">
+        Workout Tracker is open in another window (the installed app or a Chrome tab). Only one window uses your data at a time, so
+        nothing gets stuck or out of date.
+      </p>
+      <button type="button" className="btn accent" onClick={() => void instance.claim()}>
+        Use here
+      </button>
+    </div>
+  );
+}
+
 export default function App() {
+  const state = useInstanceState();
+  if (state === 'elsewhere') return <ElsewhereScreen />;
+  // 'starting' lasts milliseconds (opening storage); render nothing rather than flash a screen.
+  if (state === 'starting') return null;
+  return <ActiveApp />;
+}
+
+function ActiveApp() {
   const route = useHashRoute();
   const { tab, screen } = resolve(route);
   return (

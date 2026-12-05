@@ -173,6 +173,11 @@ export function SessionEditor({
   const [focusId, setFocusId] = useState<string | null>(null);
   const [rpeFor, setRpeFor] = useState<string | null>(null);
   const openId = resolveOpen(body, open);
+  // Suggest only names not already on this day.
+  const pickLibrary = useMemo(() => {
+    const onDay = new Set([...body.warmup.exercises, ...body.workout.exercises, ...body.cooldown.core].map((e) => normalizeName(e.name)));
+    return library.filter((i) => !onDay.has(i.key));
+  }, [library, body]);
 
   // History of every exercise on days before this one, keyed by normalized name.
   const history = useMemo(() => {
@@ -243,7 +248,7 @@ export function SessionEditor({
         <StrengthCard
           entry={e}
           section={section}
-          library={library}
+          library={pickLibrary}
           tracking={tracking}
           autoFocus={focusId === e.id}
           last={last}
@@ -317,7 +322,7 @@ export function SessionEditor({
                 key={e.id}
                 tracking={tracking}
                 entry={e}
-                library={library}
+                library={pickLibrary}
                 autoFocus={focusId === e.id}
                 onChange={(x) => setWarmup({ exercises: replace(w.exercises, x) })}
                 {...actionsFor(w.exercises, e, (exercises) => setWarmup({ exercises }))}

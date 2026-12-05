@@ -147,6 +147,8 @@ export interface LibraryItem {
   baseWeightKg?: number;
   count: number;
   lastDate?: string;
+  /** Used in a logged day or a routine (not just a starter name). */
+  own: boolean;
 }
 
 export interface SeedExercise {
@@ -169,6 +171,7 @@ export function buildLibrary(
     opts: { weightMode?: WeightMode; measure?: Measure; baseWeightKg?: number },
     date?: string,
     counts = false,
+    own = false,
   ) => {
     const key = normalizeName(name);
     if (!key) return;
@@ -182,12 +185,13 @@ export function buildLibrary(
       baseWeightKg: opts.baseWeightKg ?? prev?.baseWeightKg,
       count: (prev?.count ?? 0) + (counts ? 1 : 0),
       lastDate: date ?? prev?.lastDate,
+      own: own || (prev?.own ?? false),
     });
   };
   const addBody = (b: SessionBody, date?: string, counts = false) => {
-    b.warmup.exercises.forEach((e) => put(e.name, 'warmup', {}, date, counts));
-    b.workout.exercises.forEach((e) => put(e.name, 'workout', e, date, counts));
-    b.cooldown.core.forEach((e) => put(e.name, 'core', e, date, counts));
+    b.warmup.exercises.forEach((e) => put(e.name, 'warmup', {}, date, counts, true));
+    b.workout.exercises.forEach((e) => put(e.name, 'workout', e, date, counts, true));
+    b.cooldown.core.forEach((e) => put(e.name, 'core', e, date, counts, true));
   };
   seed.forEach((s) => put(s.name, s.section, s));
   templates.forEach((t) => addBody(t.body));
@@ -195,11 +199,15 @@ export function buildLibrary(
   return [...map.values()];
 }
 
-/** Suggestions for an autocomplete box: same-section first, then most used, then name. */
-export function suggest(lib: LibraryItem[], query: string, section: SectionKey, limit = 6): LibraryItem[] {
+/**
+ * Suggestions for an autocomplete box (a scrollable list, so not cut to a few): same section first,
+ * then names starting with the query, then your own names (logged or in a routine) before starter
+ * names, most used, most recent, A–Z. `exclude` drops names already on the day being edited.
+ */
+export function suggest(lib: LibraryItem[], query: string, section: SectionKey, exclude?: ReadonlySet<string>, limit = 60): LibraryItem[] {
   const q = normalizeName(query);
   return lib
-    .filter((i) => (q ? i.key.includes(q) && i.key !== q : true))
+    .filter((i) => (q ? i.key.includes(q) && i.key !== q : true) && !exclude?.has(i.key))
     .sort((a, b) => {
       const sa = a.section === section ? 0 : 1;
       const sb = b.section === section ? 0 : 1;
@@ -207,7 +215,11 @@ export function suggest(lib: LibraryItem[], query: string, section: SectionKey, 
       const pa = q && a.key.startsWith(q) ? 0 : 1;
       const pb = q && b.key.startsWith(q) ? 0 : 1;
       if (pa !== pb) return pa - pb;
+      if (a.own !== b.own) return a.own ? -1 : 1;
       if (a.count !== b.count) return b.count - a.count;
+      const la = a.lastDate ?? '';
+      const lb = b.lastDate ?? '';
+      if (la !== lb) return lb.localeCompare(la);
       return a.name.localeCompare(b.name);
     })
     .slice(0, limit);

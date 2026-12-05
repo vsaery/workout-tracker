@@ -62,7 +62,7 @@ Not in v1: rest timer, two-way cloud sync, accounts, unit switching, in-app AI c
 ## Technical decisions
 - **Stack**: React + TypeScript + Vite. Keep dependencies few.
 - **PWA**: `vite-plugin-pwa` (manifest, service worker, offline caching, installable "Add to Home screen"). Icons + theme color included.
-- **Storage**: IndexedDB via Dexie. All data stays on the device. Version the schema; write migrations instead of breaking old data. Days load through `loadSession` (`src/lib/loadSession.ts`): if a read hangs for 2.5 s it reopens the connection and retries; failures are shown on screen with details (never swallowed).
+- **Storage**: IndexedDB via Dexie. All data stays on the device. Version the schema; write migrations instead of breaking old data. Days load through `loadSession` (`src/lib/loadSession.ts`): if a read hangs for 2.5 s it reopens the connection and retries; failures are shown on screen with details (never swallowed). **One window at a time** (`src/lib/instance.ts`, wired in `src/instance.ts`): the app may be open as the installed app and a Chrome tab; a hidden tab frozen by Android mid-read locks the data and every read elsewhere hangs (seen in v1.3.1). The window in front claims storage over a BroadcastChannel; others flush saves, close the DB (`disableAutoOpen`) and show "Open in another window". Start-up work that touches storage goes through `whenActive`.
 - **Charts**: hand-made SVG line chart and sparkline (`src/components/LineChart.tsx`), no chart library.
 - **Bottom sheets**: `src/components/Sheet.tsx` (portal + scrim, Escape closes). Used for RPE, exercise settings, save as routine, profile.
 - **Styling**: plain CSS / CSS modules with CSS variables for light/dark themes. No heavy UI framework.
@@ -74,7 +74,7 @@ Types in `src/types.ts`, Dexie schema in `src/db.ts`.
 - `sessions` (primary key `date`, YYYY-MM-DD, one per day): warmup { cardio[], exercises[] }, workout { exercises[] }, cooldown { core[], cardio[] }, notes, createdAt, updatedAt. An empty day is deleted, not stored.
 - `templates` (routines): ++id, name, body (same shape as a session).
 - `meta`: key/value (e.g. `lastBackupAt`).
-- Exercises are stored **by name** inside entries. The exercise library is **derived** (`buildLibrary` in `src/lib/calc.ts`) from seed list + routines + sessions; the latest use decides weightMode/measure/bar weight. No separate library table.
+- Exercises are stored **by name** inside entries. The exercise library is **derived** (`buildLibrary` in `src/lib/calc.ts`) from seed list + routines + sessions; the latest use decides weightMode/measure/bar weight. No separate library table. Any name typed into a day or routine is remembered this way. Suggestions (`suggest`) are a scrollable list: same section, then your own names (logged or in a routine) before starter names, most used/recent first; names already on the day are left out.
 - Strength entry: { name, weightMode, baseWeightKg?, measure (reps|time), sets[{ reps?, weightKg?, durationSec?, done? }], rpe? }.
 - v1.2 optional fields (no migration): `done?` on sets, cardio and warm-up items (undefined = old data, counts as done when filled in: `setIsDone`, `cardioDone`, `warmupDone`); `routine?` on a session body (name of the routine the day was started from; older days are matched by exercise overlap in `routineOf`); `source?: "claude"` on routines imported from Claude. `cloneBody` resets `done` to false.
 - Derived stats (rotation "up next", PR timeline, weekly stats/streak, avg RPE, progress per section) live in `src/lib/insights.ts`.

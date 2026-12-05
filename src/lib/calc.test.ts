@@ -122,6 +122,19 @@ describe('library', () => {
     expect(suggest(lib, 'plank', 'core').map((i) => i.name)).toEqual(['Side plank', 'Plank row']);
     expect(suggest(lib, 'pla', 'core').map((i) => i.name)).toEqual(['Plank', 'Side plank', 'Plank row']);
   });
+  it('remembers your own names: they come before starter names, all of them, minus the day', () => {
+    const seed = Array.from({ length: 10 }, (_, i) => ({ name: `Starter ${i}`, section: 'workout' as const }));
+    const lib = buildLibrary(
+      [session('2026-01-01', [strength({ name: 'Pec deck', sets: [{ id: 'a', reps: 10 }] })])],
+      [{ id: 1, name: 'Arms', body: { ...emptyBody(), workout: { exercises: [strength({ name: 'Cable curl' })] } }, createdAt: 1, updatedAt: 1 }],
+      seed,
+    );
+    const names = suggest(lib, '', 'workout').map((i) => i.name);
+    expect(names.slice(0, 2)).toEqual(['Pec deck', 'Cable curl']); // logged, then routine-only
+    expect(names).toHaveLength(12); // not cut to a handful
+    expect(lib.find((i) => i.key === 'starter 0')!.own).toBe(false);
+    expect(suggest(lib, '', 'workout', new Set(['pec deck'])).map((i) => i.name)).not.toContain('Pec deck');
+  });
 });
 
 describe('history and PRs', () => {
