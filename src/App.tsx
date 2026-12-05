@@ -4,6 +4,7 @@ import { isDateKey, todayKey } from './lib/dates';
 import { IconCoach, IconHistory, IconProgress, IconRoutines, IconToday } from './components/icons';
 import { CoachScreen } from './screens/CoachScreen';
 import { UpdateBanner } from './components/UpdateBanner';
+import { DriveAutoBackup } from './components/DriveUI';
 import { SessionScreen } from './screens/SessionScreen';
 import { HistoryScreen } from './screens/HistoryScreen';
 import { ExerciseProgressScreen, ProgressScreen } from './screens/ProgressScreen';
@@ -54,6 +55,7 @@ export default function App() {
   return (
     <div className="app">
       <UpdateBanner />
+      <DriveAutoBackup />
       <main>{screen}</main>
       <nav className="bottom-nav" aria-label="Main">
         {TABS.map((t) => (

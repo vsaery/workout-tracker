@@ -7,6 +7,8 @@ import { bodyHeadline, bodyOf, cloneBody, emptyBody, isBodyEmpty } from '../lib/
 import { daysBetween, formatDateLong, formatDateShort, parseDateKey, toDateKey, todayKey } from '../lib/dates';
 import { IconChevron } from '../components/icons';
 import { SessionEditor } from '../components/SessionEditor';
+import { DriveRestoreCard, DriveStatusLine } from '../components/DriveUI';
+import { useDriveState } from '../driveSync';
 import type { SessionBody } from '../types';
 
 function shiftDay(date: string, delta: number) {
@@ -53,10 +55,14 @@ export function SessionScreen({ date }: { date: string }) {
     schedule({ date, body: b });
   };
 
-  const lastBackup = useLiveQuery(() => getMeta<string>(LAST_BACKUP_KEY), []);
+  const lastFileBackup = useLiveQuery(() => getMeta<string>(LAST_BACKUP_KEY), []);
+  const drive = useDriveState();
   const sessionCount = sessions?.length ?? 0;
+  // Either a backup file or a Google Drive backup counts.
+  const lastBackupMs = Math.max(lastFileBackup ? Date.parse(lastFileBackup) : 0, drive?.connected ? drive.lastBackupAt ?? 0 : 0);
   const needsBackup =
-    isToday && sessionCount >= 3 && (!lastBackup || daysBetween(toDateKey(new Date(lastBackup)), today) >= 14);
+    isToday && sessionCount >= 3 && (!lastBackupMs || daysBetween(toDateKey(new Date(lastBackupMs)), today) >= 14);
+  const appIsEmpty = sessions !== undefined && templates !== undefined && sessions.length === 0 && templates.length === 0;
 
   const [saveName, setSaveName] = useState<string | null>(null);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
@@ -104,12 +110,17 @@ export function SessionScreen({ date }: { date: string }) {
 
       {needsBackup && (
         <div className="banner">
-          <span>{lastBackup ? 'No backup for 2+ weeks.' : 'Your workouts are only on this phone.'} Save a backup file.</span>
+          <span>
+            {lastBackupMs ? 'No backup for 2+ weeks.' : 'Your workouts are only on this phone.'}{' '}
+            {drive?.connected ? 'Back up to Google Drive.' : 'Turn on Google Drive backup.'}
+          </span>
           <button type="button" className="link-btn" onClick={() => go('/settings')}>
             Back up
           </button>
         </div>
       )}
+
+      {isToday && appIsEmpty && <DriveRestoreCard />}
 
       {body && empty && (templates?.length || past.length) ? (
         <div className="start-card">
@@ -176,6 +187,7 @@ export function SessionScreen({ date }: { date: string }) {
             </form>
           )}
           <p className="muted small-note" role="status">{savedMsg ?? 'Saved automatically on this phone.'}</p>
+          <DriveStatusLine />
         </div>
       )}
     </div>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, getMeta, setMeta } from '../db';
 import { go } from '../hooks';
+import { DriveCard } from '../components/DriveUI';
 import { createBackup, LAST_BACKUP_KEY, parseBackup, restoreBackup } from '../lib/backup';
 import { formatDateShort, toDateKey, todayKey } from '../lib/dates';
 import { listSnapshots, MAX_SNAPSHOTS, restoreSnapshot, takeSnapshot, type Snapshot } from '../lib/snapshots';
@@ -154,8 +155,10 @@ export function SettingsScreen() {
         </div>
       )}
 
+      <DriveCard />
+
       <section className="card settings-card">
-        <h2>Backup</h2>
+        <h2>Backup file</h2>
         <p className="muted">
           Your data lives only on this phone. Save a backup file regularly (e.g. to Google Drive) so you can restore it if you
           clear browser data or change phones.
