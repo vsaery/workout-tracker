@@ -3,6 +3,7 @@ import { useRegisterSW } from 'virtual:pwa-register/react';
 import { db } from '../db';
 import { flushAllSaves } from '../hooks';
 import { takeSnapshot } from '../lib/snapshots';
+import { TIMED_OUT, withTimeout } from '../lib/async';
 
 const HOUR = 60 * 60 * 1000;
 
@@ -32,12 +33,23 @@ export function UpdateBanner() {
   const update = async () => {
     setBusy(true);
     try {
-      await flushAllSaves();
-      await takeSnapshot(db, 'before-update', __APP_VERSION__);
+      // Capped: if browser storage stops responding, the update must still go ahead
+      // (the daily snapshots and Drive backups remain).
+      const done = await withTimeout(
+        (async () => {
+          await flushAllSaves();
+          await takeSnapshot(db, 'before-update', __APP_VERSION__);
+        })(),
+        8000,
+        TIMED_OUT,
+      );
+      if (done === TIMED_OUT) console.warn('Pre-update snapshot timed out');
     } catch (e) {
-      // A failed snapshot must not block the update; the daily snapshots and backup files remain.
+      // A failed snapshot must not block the update.
       console.warn('Pre-update snapshot failed', e);
     }
+    // If the new version doesn't take over and reload the page, reload anyway.
+    window.setTimeout(() => window.location.reload(), 10_000);
     await updateServiceWorker(true);
   };
 

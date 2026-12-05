@@ -50,6 +50,15 @@ export function SessionScreen({ date }: { date: string }) {
     };
   }, [date, flush]);
 
+  // Browser storage normally answers in milliseconds; if it hangs, say so instead of "Loading…" forever.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setSlow(false);
+    if (body) return;
+    const t = window.setTimeout(() => setSlow(true), 6000);
+    return () => window.clearTimeout(t);
+  }, [body]);
+
   const update = (b: SessionBody) => {
     setBody(b);
     schedule({ date, body: b });
@@ -153,6 +162,17 @@ export function SessionScreen({ date }: { date: string }) {
 
       {body ? (
         <SessionEditor body={body} onChange={update} library={library} date={date} sessions={sessions} />
+      ) : slow ? (
+        <div className="start-card" role="alert">
+          <h2>Your data is taking too long to load</h2>
+          <span className="muted small-label">
+            The phone's browser storage isn't responding. Your workouts are still saved. Close the app completely (swipe it
+            away from recent apps) and open it again. If that doesn't help, restart the phone.
+          </span>
+          <button type="button" className="btn" onClick={() => window.location.reload()}>
+            Try again
+          </button>
+        </div>
       ) : (
         <div className="muted center">Loading…</div>
       )}
