@@ -1,0 +1,75 @@
+<img src="public/icon-192.png" width="72" alt="" align="right">
+
+# Workout Tracker
+
+A minimal workout log for the gym, built to be used one-handed on an Android phone. It installs as an app from the browser (a PWA), works offline, and keeps all data on the phone, with optional backup to your own Google Drive.
+
+**Open it:** https://vsaery.github.io/workout-tracker/
+
+## Features
+
+- **Daily log in three sections**
+  - **Warm up:** cardio (treadmill, bike or other, with time, speed, incline or level) and warm-up exercises.
+  - **Workout:** exercises with each set logged on its own (reps × kg), weight per side or total (the total is calculated, including bar weight), and difficulty as RPE 1–10.
+  - **Core / Abs / Cool down:** core exercises by reps or time (for planks and other holds), then cool-down cardio.
+- **Fast entry:** numeric keypad, "Add set" copies the previous set, last session's values show as placeholders, and "Use last" copies them.
+- **Reuse:** start a day from a saved routine or a past workout, and pick exercise names from an autocomplete list.
+- **History:** a calendar of past sessions; tap a day to view or edit it.
+- **Progress & PRs:** per-exercise charts of top set, estimated 1RM and volume, with personal-record badges.
+- **Coach via the Claude app:** fill in a profile, then "Ask Claude" shares your profile and recent training with the Claude phone app. Paste Claude's reply back to import the routines it suggests. The app itself never calls an AI service.
+- **Backups:**
+  - automatic Google Drive backup (optional)
+  - backup files you can download or share, and restore later
+  - safety snapshots on the phone, taken daily and before every update
+- **Light and dark themes**, following the phone's setting. Units are kg and km/h.
+
+## Install on your phone
+
+1. Open the link above in **Chrome** on Android.
+2. Tap ⋮ → **Install app** (or **Add to Home screen**).
+3. Open it from the home screen. It runs full-screen and works without a connection.
+
+When a new version is out, the app shows **"A new version of the app is ready"**. Tap **Update**. Your data is kept: the app saves a snapshot first.
+
+## Your data
+
+- Everything is stored in the browser's storage (IndexedDB) **on your phone**. There is no server and no account, and nothing is tracked.
+- Clearing Chrome's data for the site, or uninstalling the app, deletes that storage. To stay safe:
+  - **Google Drive backup** (Coach → ⚙ Settings → *Turn on Google Drive backup*): the app keeps a "Latest" file plus a daily copy for 30 days in a "Workout Tracker backups" folder. It uses the `drive.file` permission, so it can only see the files it creates. On a new phone, or after clearing Chrome, the empty app offers **Restore from Google Drive**.
+  - **Backup file:** Settings → *Download backup* or *Share…*, and *Restore from backup file*.
+- [Privacy policy](https://vsaery.github.io/workout-tracker/privacy.html)
+
+## Development
+
+Requires Node.js 22 or later (CI uses 24).
+
+```sh
+npm install
+npm run dev        # dev server on http://localhost:5173 (also on your LAN)
+npm test           # unit tests (Vitest)
+npm run typecheck
+npm run build      # production build in dist/
+```
+
+Built with React, TypeScript and Vite; Dexie (IndexedDB); vite-plugin-pwa; and hand-made SVG charts. Hash routing keeps it working on any static host.
+
+```
+src/
+  lib/         pure logic + tests: calculations, dates, backup, snapshots, coach prompt, Google Drive
+  components/  inputs, exercise cards, session editor, chart, update banner, Drive UI
+  screens/     Today/day, History, Progress, Routines, Coach, Settings
+  db.ts        database schema (versioned; add migrations, never break old data)
+public/        icons, privacy policy
+```
+
+Google Drive backup needs an OAuth **Web** client ID in `src/config.ts`. Its authorized JavaScript origins must include the site's origin and `http://localhost:5173`. With an empty ID, the feature is hidden.
+
+## Releasing
+
+Every push to `main` runs the tests and the build in GitHub Actions and, if both pass, publishes to GitHub Pages.
+
+1. Bump `version` in `package.json`.
+2. Commit and push to `main`.
+3. Installed apps show the Update banner within about an hour, or when reopened.
+
+Data on installed phones is tied to this exact address. Don't rename the repository or the account, and keep database and backup changes backward compatible. [CLAUDE.md](CLAUDE.md) has the full rules.
