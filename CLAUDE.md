@@ -1,0 +1,99 @@
+# Workout Tracker — Project Instructions
+
+A personal workout-tracking web app, installed on an Android phone as a PWA (Progressive Web App). Single user, no login. Used one-handed at the gym, often offline.
+
+## Product principles
+- **Minimal, clean, intuitive.** Few screens, big tap targets (min 44px), no clutter. Logging a set should take 1–2 taps.
+- **Mobile-first.** Design for ~360–412px wide Android screens; desktop is secondary.
+- **Offline-first.** Every feature works with no network. Never lose entered data: autosave on every change.
+- **Fast entry.** Numeric keypad for numbers (`inputmode="decimal"`); "Add set" copies the previous set; last session's values show as placeholders, with a "Use last" button to copy them. (No +/− steppers: they didn't fit set rows at 360px.)
+- **Theme follows the phone** (`prefers-color-scheme`): light and dark both supported.
+
+## Daily workout structure
+Each day's session has three sections, in this order:
+
+### 1. Warm Up
+- **Cardio** (zero or more): machine (Treadmill / Bike / Other), duration (min:sec), speed (km/h), incline (%). Bike shows resistance/level instead of incline.
+- **Warm-up exercises**: name, reps (optional sets).
+
+### 2. Workout / Exercise
+Per exercise:
+- Name (autocomplete from exercise library)
+- **Sets logged individually**: each set row has reps + weight (kg). New rows pre-fill from the previous set.
+- **Weight mode**: `per side` or `total` toggle per exercise. Per-side entries store the per-side value and also display the calculated total (per side × 2 + optional bar/machine base weight). Progress/PRs use the total.
+- Bodyweight exercises allowed (weight optional).
+- **Difficulty: RPE 1–10** per exercise.
+
+### 3. Core / Abs / Cool Down
+- **Core/abs/oblique exercises**: name, sets; each set is either reps (+ optional weight) **or** time (for holds like planks), chosen per exercise.
+- **Cool-down cardio**: same fields as warm-up cardio.
+
+An optional free-text note per session.
+
+## Features (v1)
+1. **Today / log screen**: the three sections above, collapsible; add/remove/reorder items.
+2. **Reuse past workouts**:
+   - Start today from a previous session or a saved routine/template (e.g. "Push day").
+   - Show "last time" values next to each exercise.
+   - Exercise library with autocomplete, built from names already used (plus a small starter list). Each exercise remembers its section, weight mode and reps-vs-time type.
+3. **History calendar**: calendar/list of past sessions; tap a day to view or edit it.
+4. **Progress & PRs**: per-exercise charts (top set weight, estimated 1RM, total volume over time) and personal-record badges when a set beats the previous best.
+5. **Backup / restore**: export all data (sessions, routines, profile) to a JSON file and import it back (Settings, opened from the gear on the Coach screen). Remind the user to back up periodically.
+6. **Coach (via the Claude phone app, no API)**: the app never calls Claude itself.
+   - Profile (age, height, weight, goal, experience, days/week, session length, equipment, injuries, notes) stored in `meta` under `profile`.
+   - "Ask Claude" builds a text prompt (`buildCoachPrompt` in `src/lib/coach.ts`): request type, profile, per-exercise trend, every session in the last 4/8/12 weeks, and the routine reply format. Shared via the Android share sheet (`navigator.share`) to the Claude app, or copied. A preview shows exactly what is shared.
+   - Claude replies with routines in ```` ```workout-routine ```` JSON blocks; "Import routines from Claude" (`parseRoutines`) turns pasted replies into Routines. The parser is lenient (numbers as strings, `"sets": 3, "reps": 10, "kg": 20` shorthand, plain JSON, arrays). **Keep the format example in the prompt and the parser in sync.**
+   - Routine notes carry Claude's tips and are copied to the day you start the routine.
+   - A built-in coach calling the Claude API was considered and deferred: it is billed separately from the Claude app subscription and needs an API key.
+
+Not in v1: rest timer, cloud sync, accounts, unit switching, in-app AI calls.
+
+## Units
+- Weight: **kg**. Speed: **km/h**. Incline: %. Duration: mm:ss. Store numbers unitless in these units.
+
+## Technical decisions
+- **Stack**: React + TypeScript + Vite. Keep dependencies few.
+- **PWA**: `vite-plugin-pwa` (manifest, service worker, offline caching, installable "Add to Home screen"). Icons + theme color included.
+- **Storage**: IndexedDB via Dexie. All data stays on the device. Version the schema; write migrations instead of breaking old data.
+- **Charts**: hand-made SVG line chart (`src/components/LineChart.tsx`), no chart library.
+- **Styling**: plain CSS / CSS modules with CSS variables for light/dark themes. No heavy UI framework.
+- **Routing**: simple client routing (hash-based so it works on any static host).
+- **Hosting**: GitHub Pages (see "Deploying and upgrading" below). Static bundle with relative paths; HTTPS is required for PWA install.
+
+## Data model
+Types in `src/types.ts`, Dexie schema in `src/db.ts`.
+- `sessions` (primary key `date`, YYYY-MM-DD, one per day): warmup { cardio[], exercises[] }, workout { exercises[] }, cooldown { core[], cardio[] }, notes, createdAt, updatedAt. An empty day is deleted, not stored.
+- `templates` (routines): ++id, name, body (same shape as a session).
+- `meta`: key/value (e.g. `lastBackupAt`).
+- Exercises are stored **by name** inside entries. The exercise library is **derived** (`buildLibrary` in `src/lib/calc.ts`) from seed list + routines + sessions; the latest use decides weightMode/measure/bar weight. No separate library table.
+- Strength entry: { name, weightMode, baseWeightKg?, measure (reps|time), sets[{ reps?, weightKg?, durationSec? }], rpe? }.
+- PRs compare against days *before* the session's date, using total weight (per side × 2 + bar). No PR badge the first time an exercise is logged.
+
+## Project layout
+- `src/lib/` pure logic (calc, dates, backup, seed) + Vitest tests
+- `src/components/` inputs, cards (Strength/Cardio/Warmup), SessionEditor (shared by days and routines), LineChart
+- `src/screens/` Session (Today / any day), History, Progress, Routines, Settings
+- `src/hooks.ts` hash routing, live Dexie queries, debounced autosave (flushes on hide/unmount)
+- `public/` icons; regenerate PNGs with `powershell -File scripts/make-icons.ps1`
+
+## Deploying and upgrading without losing data
+Hosted on **GitHub Pages**. `.github/workflows/deploy.yml` runs tests and the build on every push to `main` and publishes only if both pass. The user installed the app on their Android phone from the live URL (Chrome → Install app).
+
+**Workout data lives only in the phone's IndexedDB, tied to the site's address.** Rules for every change:
+1. **Never change the address.** Don't rename the GitHub repo or the GitHub account, and don't move hosts: the installed app and its data are bound to that origin and path. If a move is ever unavoidable, the user must export a backup file first and restore it on the new address.
+2. **Release process:** bump `version` in `package.json` (semver), commit, push to `main`. The phone downloads the new version in the background and shows an "Update ready" banner (`src/components/UpdateBanner.tsx`, `registerType: 'prompt'`). Tapping Update writes pending saves (`flushAllSaves`), takes a `before-update` snapshot (in the *old* version, so it uses the old schema), then reloads.
+3. **Schema changes:** adding optional fields needs no migration (Dexie only cares about indexes). Changing indexes or the shape of existing data needs a new `this.version(n).stores(...).upgrade(tx => ...)` in `src/db.ts`. Keep every old version block. Never drop or rename fields without migrating them. Add a test that writes data at the old version and opens it with the new one (fake-indexeddb).
+4. **Old backups must still restore:** backup files and snapshots from any earlier version must import into the new one. When stored shapes change, bump `BACKUP_VERSION` and convert old shapes in `parseBackup`.
+5. **Snapshots** (`src/lib/snapshots.ts`, a separate DB `workout-tracker-snapshots`): daily plus before each update, newest 10, restorable from Settings. Never make a breaking change to that DB's schema.
+6. Rollback: `git revert` the bad commit and push. Data written by the newer version must still load in the older one, which is another reason for additive changes.
+
+## Commands
+- `npm run dev`: dev server (also on the LAN via `--host`; installing as an app and offline mode need HTTPS, so test those on a deployed build)
+- `npm test`: unit tests · `npm run typecheck` · `npm run build`: output in `dist/`
+- Node was installed with winget mid-session; a shell started earlier may not have it on PATH. `.claude/launch.json` uses the full `node.exe` path for the preview server.
+- In dev builds, `window.db` exposes the Dexie database in the console.
+
+## Conventions
+- Keep components small; business logic (PR detection, 1RM, totals) in pure functions with unit tests (Vitest).
+- Test UI at mobile viewport size (375×812) before calling a feature done.
+- Dates are local-time calendar days.
