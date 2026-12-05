@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
+import { CalendarDays, Dumbbell, ListChecks, Sparkles, TrendingUp } from 'lucide-react';
 import { go, useHashRoute } from './hooks';
 import { isDateKey, todayKey } from './lib/dates';
-import { IconCoach, IconHistory, IconProgress, IconRoutines, IconToday } from './components/icons';
-import { CoachScreen } from './screens/CoachScreen';
+import { CoachScreen, ImportScreen } from './screens/CoachScreen';
 import { UpdateBanner } from './components/UpdateBanner';
 import { DriveAutoBackup } from './components/DriveUI';
 import { SessionScreen } from './screens/SessionScreen';
@@ -32,7 +32,7 @@ function resolve(route: string): { tab: Tab; screen: ReactNode } {
         ? { tab: 'routines', screen: <RoutineEditScreen key={second} id={Number(second)} /> }
         : { tab: 'routines', screen: <RoutinesScreen /> };
     case 'coach':
-      return { tab: 'coach', screen: <CoachScreen /> };
+      return { tab: 'coach', screen: second === 'import' ? <ImportScreen /> : <CoachScreen /> };
     case 'settings':
       // Settings opens from the gear on the Coach screen.
       return { tab: 'coach', screen: <SettingsScreen /> };
@@ -42,11 +42,11 @@ function resolve(route: string): { tab: Tab; screen: ReactNode } {
 }
 
 const TABS: { tab: Tab; label: string; path: string; icon: ReactNode }[] = [
-  { tab: 'today', label: 'Today', path: '/', icon: <IconToday /> },
-  { tab: 'history', label: 'History', path: '/history', icon: <IconHistory /> },
-  { tab: 'progress', label: 'Progress', path: '/progress', icon: <IconProgress /> },
-  { tab: 'routines', label: 'Routines', path: '/routines', icon: <IconRoutines /> },
-  { tab: 'coach', label: 'Coach', path: '/coach', icon: <IconCoach /> },
+  { tab: 'today', label: 'Today', path: '/', icon: <Dumbbell size={20} /> },
+  { tab: 'history', label: 'History', path: '/history', icon: <CalendarDays size={20} /> },
+  { tab: 'progress', label: 'Progress', path: '/progress', icon: <TrendingUp size={20} /> },
+  { tab: 'routines', label: 'Routines', path: '/routines', icon: <ListChecks size={20} /> },
+  { tab: 'coach', label: 'Coach', path: '/coach', icon: <Sparkles size={20} /> },
 ];
 
 export default function App() {
@@ -57,7 +57,7 @@ export default function App() {
       <UpdateBanner />
       <DriveAutoBackup />
       <main>{screen}</main>
-      <nav className="bottom-nav" aria-label="Main">
+      <nav className="nav" aria-label="Main">
         {TABS.map((t) => (
           <button
             key={t.tab}
@@ -66,8 +66,8 @@ export default function App() {
             aria-current={t.tab === tab ? 'page' : undefined}
             onClick={() => go(t.path)}
           >
-            {t.icon}
-            <span>{t.label}</span>
+            <span className="pill">{t.icon}</span>
+            {t.label}
           </button>
         ))}
       </nav>

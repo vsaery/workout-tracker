@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { IconMore } from './icons';
+import { EllipsisVertical } from 'lucide-react';
 
 export interface ItemActions {
   onMoveUp?: () => void;
@@ -25,11 +25,11 @@ export function ItemMenu({ onMoveUp, onMoveDown, onRemove, children }: ItemActio
   };
   return (
     <div className="item-menu" ref={ref}>
-      <button type="button" className="icon-btn" aria-label="More options" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <IconMore />
+      <button type="button" className="icon-btn plain" aria-label="More options" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <EllipsisVertical size={20} />
       </button>
       {open && (
-        <div className="menu-pop" role="menu">
+        <div className="menu-pop" role="menu" onClick={(e) => (e.target as HTMLElement).closest('button') && setOpen(false)}>
           {children}
           {onMoveUp && (
             <button type="button" role="menuitem" onClick={act(onMoveUp)}>

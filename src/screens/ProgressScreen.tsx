@@ -1,122 +1,130 @@
 import { useMemo, useState } from 'react';
+import { ArrowLeft, Search, Trophy } from 'lucide-react';
 import { go, useSessions } from '../hooks';
-import {
-  bestsOf,
-  entryStats,
-  exerciseHistory,
-  formatDuration,
-  formatKg,
-  isSetFilled,
-  normalizeName,
-  prSets,
-  setSummary,
-  type Bests,
-} from '../lib/calc';
-import { formatDateShort, toDateKey, todayKey } from '../lib/dates';
-import { LineChart, type ChartPoint } from '../components/LineChart';
-import { Segmented } from '../components/inputs';
+import { bestsOf, entryStats, exerciseHistory, formatDuration, formatKg, isSetFilled, normalizeName, prSets, setSummary, type Bests, type HistoryPoint } from '../lib/calc';
+import { formatDateShort, todayKey } from '../lib/dates';
+import { avgRpe, daysAgoKey, prTimeline } from '../lib/insights';
+import { LineChart, Sparkline, type ChartPoint } from '../components/LineChart';
 import type { Session } from '../types';
 
 interface ExerciseRow {
   key: string;
   name: string;
-  count: number;
-  lastDate: string;
+  history: HistoryPoint[];
   bests: Bests;
   timed: boolean;
 }
 
 function exerciseRows(sessions: Session[]): ExerciseRow[] {
   const keys = new Map<string, string>();
-  const ordered = [...sessions].sort((a, b) => a.date.localeCompare(b.date));
-  for (const s of ordered) {
+  for (const s of [...sessions].sort((a, b) => a.date.localeCompare(b.date))) {
     for (const e of [...s.workout.exercises, ...s.cooldown.core]) {
       const k = normalizeName(e.name);
       if (k && e.sets.some(isSetFilled)) keys.set(k, e.name.trim());
     }
   }
   return [...keys].map(([key, name]) => {
-    const h = exerciseHistory(sessions, key);
-    return {
-      key,
-      name,
-      count: h.length,
-      lastDate: h[h.length - 1].date,
-      bests: bestsOf(h),
-      timed: h[h.length - 1].entry.measure === 'time',
-    };
+    const history = exerciseHistory(sessions, key);
+    return { key, name, history, bests: bestsOf(history), timed: history[history.length - 1].entry.measure === 'time' };
   });
 }
 
-function bestLine(r: ExerciseRow): string {
-  if (r.bests.topWeight) return `Best ${formatKg(r.bests.topWeight)} kg`;
-  if (r.timed && r.bests.maxDuration) return `Best ${formatDuration(r.bests.maxDuration)}`;
-  if (r.bests.maxReps) return `Best ${r.bests.maxReps} reps`;
+/** The headline number per session: heaviest set, else longest hold, else most reps. */
+function mainValue(p: HistoryPoint, weighted: boolean, timed: boolean): number | undefined {
+  const st = entryStats(p.entry);
+  return weighted ? st.topWeight : timed ? st.maxDuration : st.maxReps;
+}
+
+function bestText(r: ExerciseRow): string {
+  if (r.bests.topWeight) return `${formatKg(r.bests.topWeight)} kg`;
+  if (r.timed && r.bests.maxDuration) return formatDuration(r.bests.maxDuration);
+  if (r.bests.maxReps) return `${r.bests.maxReps} reps`;
   return '';
 }
 
-/** Exercises that set a PR in the last 30 days, newest first. */
-function recentPRs(sessions: Session[]): { name: string; date: string }[] {
-  const out: { name: string; date: string }[] = [];
-  const d = new Date();
-  d.setDate(d.getDate() - 30);
-  const cutoff = toDateKey(d);
-  const ordered = [...sessions].sort((a, b) => a.date.localeCompare(b.date));
-  const seen = new Map<string, ReturnType<typeof exerciseHistory>>();
-  for (const s of ordered) {
-    for (const e of [...s.workout.exercises, ...s.cooldown.core]) {
-      const k = normalizeName(e.name);
-      if (!k || !e.sets.some(isSetFilled)) continue;
-      const prev = seen.get(k) ?? [];
-      if (s.date >= cutoff &&prSets(e, bestsOf(prev), prev.length > 0).size > 0) {
-        out.push({ name: e.name.trim(), date: s.date });
-      }
-      seen.set(k, [...prev, { date: s.date, entry: e }]);
-    }
-  }
-  return out.reverse();
-}
+const count = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 export function ProgressScreen() {
   const sessions = useSessions();
   const [q, setQ] = useState('');
+  const today = todayKey();
   const rows = useMemo(() => (sessions ? exerciseRows(sessions) : []), [sessions]);
-  const prs = useMemo(() => (sessions ? recentPRs(sessions) : []), [sessions]);
+  const prs = useMemo(() => {
+    const cutoff = daysAgoKey(today, 30);
+    return prTimeline(sessions ?? []).filter((e) => e.date >= cutoff).reverse();
+  }, [sessions, today]);
   const filtered = rows
     .filter((r) => r.key.includes(normalizeName(q)))
-    .sort((a, b) => b.lastDate.localeCompare(a.lastDate) || a.name.localeCompare(b.name));
+    .sort((a, b) => b.history[b.history.length - 1].date.localeCompare(a.history[a.history.length - 1].date) || a.name.localeCompare(b.name));
 
   return (
     <div className="screen">
-      <header className="screen-head">
-        <h1>Progress</h1>
-      </header>
-      {prs.length > 0 && (
-        <div className="card pr-card">
-          <strong>🏆 {prs.length} PR{prs.length === 1 ? '' : 's'} in the last 30 days</strong>
-          <div className="muted">
-            {prs
-              .slice(0, 5)
-              .map((p) => `${p.name} (${formatDateShort(p.date)})`)
-              .join(', ')}
+      <header className="top">
+        <div className="top-row">
+          <div className="title">
+            <span className="eyebrow">{count(rows.length, 'exercise')}</span>
+            <span className="h1">Progress</span>
           </div>
         </div>
-      )}
-      {rows.length > 6 && (
-        <input className="text-input search" type="search" placeholder="Search exercises" value={q} onChange={(e) => setQ(e.target.value)} />
-      )}
-      {sessions && rows.length === 0 && <div className="empty">Log some exercises and your progress will show up here.</div>}
-      <div className="list">
-        {filtered.map((r) => (
-          <button key={r.key} type="button" className="list-item" onClick={() => go('/progress/' + encodeURIComponent(r.key))}>
-            <span className="list-title">{r.name}</span>
-            <span className="muted">
-              {r.count} session{r.count === 1 ? '' : 's'} · last {formatDateShort(r.lastDate)}
-              {bestLine(r) && ` · ${bestLine(r)}`}
+      </header>
+
+      {prs.length > 0 && (
+        <article className="card pr-card">
+          <div className="row">
+            <Trophy size={20} style={{ color: 'var(--pr)' }} />
+            <span className="grow" style={{ fontWeight: 650 }}>
+              {count(prs.length, 'PR')} in the last 30 days
             </span>
-          </button>
-        ))}
-      </div>
+          </div>
+          <div className="pr-strip">
+            {prs.map((p) => (
+              <button key={p.date + p.key} type="button" className="pr-pill" onClick={() => go('/progress/' + encodeURIComponent(p.key))}>
+                <span className="muted">
+                  {p.name} · {formatDateShort(p.date)}
+                </span>
+                <b>{p.label}</b>
+              </button>
+            ))}
+          </div>
+        </article>
+      )}
+
+      {rows.length > 6 && (
+        <label className="search">
+          <Search size={16} />
+          <input type="search" placeholder="Search exercises" value={q} onChange={(e) => setQ(e.target.value)} />
+        </label>
+      )}
+
+      {sessions && rows.length === 0 && <div className="empty">Log some exercises and your progress will show up here.</div>}
+
+      {filtered.length > 0 && (
+        <div className="card flat">
+          {filtered.map((r) => {
+            const weighted = !!r.bests.topWeight;
+            const spark = r.history
+              .slice(-8)
+              .map((p) => mainValue(p, weighted, r.timed))
+              .filter((v): v is number => v !== undefined);
+            return (
+              <button key={r.key} type="button" className="li" onClick={() => go('/progress/' + encodeURIComponent(r.key))}>
+                <span className="grow">
+                  <span className="li-title" style={{ display: 'block' }}>
+                    {r.name}
+                  </span>
+                  <span className="li-sub" style={{ display: 'block' }}>
+                    {count(r.history.length, 'session')} · {formatDateShort(r.history[r.history.length - 1].date)}
+                  </span>
+                </span>
+                <Sparkline values={spark} />
+                <span className="li-end" style={{ minWidth: 64 }}>
+                  {bestText(r)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -129,11 +137,23 @@ export function ExerciseProgressScreen({ exerciseKey }: { exerciseKey: string })
   const weighted = history.some((p) => entryStats(p.entry).topWeight);
   const timed = !weighted && history.some((p) => p.entry.measure === 'time');
   const [metric, setMetric] = useState<Metric | null>(null);
+  const [sel, setSel] = useState<number | null>(null);
   const m: Metric = metric ?? (weighted ? 'top' : timed ? 'time' : 'reps');
+  const today = todayKey();
+
+  // PR flags per session (against the days before it).
+  const prDates = useMemo(() => {
+    const out = new Set<string>();
+    history.forEach((p, i) => {
+      if (i > 0 && prSets(p.entry, bestsOf(history.slice(0, i)), true).size > 0) out.add(p.date);
+    });
+    return out;
+  }, [history]);
 
   if (!sessions) return <div className="screen muted center">Loading…</div>;
   const name = history[history.length - 1]?.entry.name ?? exerciseKey;
   const bests = bestsOf(history);
+  const rpe = avgRpe(history);
 
   const points: ChartPoint[] = history
     .map((p) => {
@@ -143,8 +163,14 @@ export function ExerciseProgressScreen({ exerciseKey }: { exerciseKey: string })
     })
     .filter((p): p is ChartPoint => p !== null);
 
-  const fmt = (v: number) =>
-    m === 'time' ? formatDuration(v) : m === 'reps' ? `${v} reps` : `${formatKg(Math.round(v * 10) / 10)} kg`;
+  const round = (v: number) => formatKg(Math.round(v * 10) / 10);
+  const unit = m === 'time' ? '' : m === 'reps' ? 'reps' : 'kg';
+  const show = (v: number) => (m === 'time' ? formatDuration(v) : m === 'volume' ? Math.round(v).toLocaleString() : round(v));
+  const shown = sel !== null && sel < points.length ? sel : points.length - 1;
+  const cur = points[shown];
+  // Change over the 4 weeks up to the selected point.
+  const from = cur && points.find((p) => p.date >= daysAgoKey(cur.date, 28));
+  const delta = cur && from && from !== cur ? cur.value - from.value : 0;
 
   const options: { value: Metric; label: string }[] = weighted
     ? [
@@ -152,63 +178,115 @@ export function ExerciseProgressScreen({ exerciseKey }: { exerciseKey: string })
         { value: 'e1rm', label: 'Est. 1RM' },
         { value: 'volume', label: 'Volume' },
       ]
-    : timed
-      ? [{ value: 'time', label: 'Longest' }]
-      : [{ value: 'reps', label: 'Most reps' }];
-
-  const today = todayKey();
+    : [];
 
   return (
     <div className="screen">
-      <header className="screen-head">
-        <button type="button" className="link-btn" onClick={() => go('/progress')}>
-          ‹ Progress
-        </button>
+      <header className="top">
+        <div className="top-row">
+          <button type="button" className="icon-btn" aria-label="Back to Progress" onClick={() => go('/progress')}>
+            <ArrowLeft size={20} />
+          </button>
+          <div className="title">
+            <span className="eyebrow">Progress</span>
+            <span className="h1">{name}</span>
+          </div>
+        </div>
       </header>
-      <h1 className="page-title">{name}</h1>
+
       {history.length === 0 ? (
         <div className="empty">No logged sets for this exercise.</div>
       ) : (
         <>
-          <div className="tiles">
-            {weighted && <Tile label="Heaviest" value={`${formatKg(bests.topWeight)} kg`} />}
-            {weighted && bests.bestE1rm && <Tile label="Est. 1RM" value={`${formatKg(Math.round(bests.bestE1rm * 10) / 10)} kg`} />}
-            {weighted && bests.maxVolume && <Tile label="Best volume" value={`${formatKg(Math.round(bests.maxVolume))} kg`} />}
-            {!weighted && timed && <Tile label="Longest" value={formatDuration(bests.maxDuration)} />}
-            {!weighted && !timed && <Tile label="Most reps" value={String(bests.maxReps ?? '–')} />}
-            <Tile label="Sessions" value={String(history.length)} />
+          {options.length > 1 && (
+            <div className="seg" role="tablist">
+              {options.map((o) => (
+                <button key={o.value} type="button" role="tab" aria-selected={m === o.value} className={m === o.value ? 'on' : ''} onClick={() => setMetric(o.value)}>
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {cur && (
+            <div className="card">
+              <div className="big-read">
+                <b>{show(cur.value)}</b>
+                {unit && <span className="muted">{unit}</span>}
+                {delta !== 0 && (
+                  <span className="delta">
+                    {delta > 0 ? '↑' : '↓'} {m === 'time' ? formatDuration(Math.abs(delta)) : `${show(Math.abs(delta))}${unit && ' ' + unit}`} in 4 wks
+                  </span>
+                )}
+              </div>
+              <span className="small-note">
+                {formatDateShort(cur.date)}
+                {cur.value === Math.max(...points.map((p) => p.value)) && points.length > 1 ? ' · best' : ''}
+              </span>
+              <LineChart points={points} selected={shown} onSelect={setSel} axisLabel={(v) => (m === 'time' ? formatDuration(v) : String(Math.round(v)))} />
+            </div>
+          )}
+          <div className="stats two">
+            {weighted && (
+              <div className="stat">
+                <b>{formatKg(bests.topWeight)} kg</b>
+                <span>Heaviest</span>
+              </div>
+            )}
+            {weighted && bests.maxVolume && (
+              <div className="stat">
+                <b>{Math.round(bests.maxVolume).toLocaleString()}</b>
+                <span>Best volume kg</span>
+              </div>
+            )}
+            {!weighted && timed && (
+              <div className="stat">
+                <b>{formatDuration(bests.maxDuration)}</b>
+                <span>Longest</span>
+              </div>
+            )}
+            {!weighted && !timed && (
+              <div className="stat">
+                <b>{bests.maxReps ?? '–'}</b>
+                <span>Most reps</span>
+              </div>
+            )}
+            <div className="stat">
+              <b>{history.length}</b>
+              <span>Sessions</span>
+            </div>
+            {rpe !== undefined && (
+              <div className="stat">
+                <b>{rpe.toFixed(1)}</b>
+                <span>Avg RPE</span>
+              </div>
+            )}
           </div>
-          {options.length > 1 && <Segmented value={m} onChange={setMetric} options={options} />}
-          <div className="card">
-            <LineChart points={points} format={fmt} />
-          </div>
-          {weighted && <p className="muted small-note">Weights are totals: per-side entries count both sides plus the bar.</p>}
-          <h2 className="list-heading">History</h2>
-          <div className="list">
-            {[...history].reverse().map((p) => (
-              <button
-                key={p.date + p.entry.id}
-                type="button"
-                className="list-item"
-                onClick={() => go(p.date === today ? '/' : '/day/' + p.date)}
-              >
-                <span className="list-title">{formatDateShort(p.date)}</span>
-                <span>{setSummary(p.entry)}</span>
-                {p.entry.rpe && <span className="muted">RPE {p.entry.rpe}</span>}
-              </button>
-            ))}
-          </div>
+          {weighted && <p className="small-note">Weights are totals. Per-side entries count both sides plus the bar.</p>}
+          <section className="section-block">
+            <h2 className="h2">Sessions</h2>
+            <div className="card flat">
+              {[...history].reverse().map((p) => (
+                <button key={p.date + p.entry.id} type="button" className="li" onClick={() => go(p.date === today ? '/' : '/day/' + p.date)}>
+                  <span className="grow">
+                    <span className="li-title" style={{ display: 'block' }}>
+                      {formatDateShort(p.date)}
+                      {prDates.has(p.date) && (
+                        <span className="chip pr" style={{ marginLeft: 6 }}>
+                          PR
+                        </span>
+                      )}
+                    </span>
+                    <span className="li-sub num-font" style={{ display: 'block' }}>
+                      {setSummary(p.entry)}
+                    </span>
+                  </span>
+                  {p.entry.rpe && <span className="chip">RPE {p.entry.rpe}</span>}
+                </button>
+              ))}
+            </div>
+          </section>
         </>
       )}
-    </div>
-  );
-}
-
-function Tile({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="tile">
-      <span className="muted">{label}</span>
-      <strong>{value}</strong>
     </div>
   );
 }

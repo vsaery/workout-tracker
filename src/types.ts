@@ -14,6 +14,8 @@ export interface CardioEntry {
   inclinePct?: number;
   /** Bike resistance / level. */
   level?: number;
+  /** Ticked as done (v1.2+). Undefined on older entries: done when filled in. */
+  done?: boolean;
 }
 
 export interface WarmupExercise {
@@ -21,6 +23,8 @@ export interface WarmupExercise {
   name: string;
   sets?: number;
   reps?: number;
+  /** Ticked as done (v1.2+). Undefined on older entries: done when filled in. */
+  done?: boolean;
 }
 
 export interface SetEntry {
@@ -29,6 +33,11 @@ export interface SetEntry {
   /** Per side or total, depending on the exercise's weightMode. */
   weightKg?: number;
   durationSec?: number;
+  /**
+   * Ticked as done on the day. Undefined on sets saved before v1.2: those count as done when filled
+   * (see setIsDone). New sets always carry an explicit boolean.
+   */
+  done?: boolean;
 }
 
 /** A strength or core exercise with individually logged sets. */
@@ -49,6 +58,8 @@ export interface SessionBody {
   workout: { exercises: StrengthEntry[] };
   cooldown: { core: StrengthEntry[]; cardio: CardioEntry[] };
   notes: string;
+  /** Name of the routine this day was started from (v1.2+). */
+  routine?: string;
 }
 
 export interface Session extends SessionBody {
@@ -62,6 +73,8 @@ export interface Template {
   id?: number;
   name: string;
   body: SessionBody;
+  /** 'claude' when imported from a Claude reply (v1.2+). */
+  source?: 'claude';
   createdAt: number;
   updatedAt: number;
 }

@@ -1,18 +1,22 @@
 import { useMemo, useState } from 'react';
-import { go, useSessions } from '../hooks';
-import { bodyHeadline, isSetFilled } from '../lib/calc';
-import { formatDateShort, toDateKey, todayKey } from '../lib/dates';
-import { IconChevron } from '../components/icons';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { go, useSessions, useTemplates } from '../hooks';
+import { formatDateShort, parseDateKey, toDateKey, todayKey } from '../lib/dates';
+import { filledSetCount, prCountByDate, prTimeline, routineOf, weekStats } from '../lib/insights';
 
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const count = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 export function HistoryScreen() {
   const sessions = useSessions();
+  const templates = useTemplates();
   const now = new Date();
   const [month, setMonth] = useState({ y: now.getFullYear(), m: now.getMonth() });
   const today = todayKey();
 
   const byDate = useMemo(() => new Map((sessions ?? []).map((s) => [s.date, s])), [sessions]);
+  const prs = useMemo(() => prCountByDate(prTimeline(sessions ?? [])), [sessions]);
+  const stats = useMemo(() => weekStats(sessions ?? [], today), [sessions, today]);
 
   const first = new Date(month.y, month.m, 1);
   const daysInMonth = new Date(month.y, month.m + 1, 0).getDate();
@@ -28,27 +32,47 @@ export function HistoryScreen() {
     setMonth({ y: n.getFullYear(), m: n.getMonth() });
   };
   const isCurrentMonth = month.y === now.getFullYear() && month.m === now.getMonth();
+  const open = (date: string) => go(date === today ? '/' : '/day/' + date);
 
   return (
     <div className="screen">
-      <header className="screen-head">
-        <h1>History</h1>
-        <span className="muted">{sessions ? `${sessions.length} total` : ''}</span>
+      <header className="top">
+        <div className="top-row">
+          <div className="title">
+            <span className="eyebrow">{sessions ? `${count(sessions.length, 'workout')} logged` : ' '}</span>
+            <span className="h1">History</span>
+          </div>
+        </div>
       </header>
 
-      <div className="calendar card">
-        <div className="cal-head">
-          <button type="button" className="icon-btn" aria-label="Previous month" onClick={() => shift(-1)}>
-            <IconChevron dir="left" />
+      <div className="stats">
+        <div className="stat">
+          <b>{stats.workouts}</b>
+          <span>this week</span>
+        </div>
+        <div className="stat">
+          <b>{stats.streak}</b>
+          <span>week streak</span>
+        </div>
+        <div className="stat">
+          <b>{stats.sets}</b>
+          <span>sets this week</span>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="row">
+          <button type="button" className="icon-btn plain" aria-label="Previous month" onClick={() => shift(-1)}>
+            <ChevronLeft size={20} />
           </button>
-          <strong>{first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</strong>
-          <button type="button" className="icon-btn" aria-label="Next month" disabled={isCurrentMonth} onClick={() => shift(1)}>
-            <IconChevron dir="right" />
+          <b className="grow center">{first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</b>
+          <button type="button" className="icon-btn plain" aria-label="Next month" disabled={isCurrentMonth} onClick={() => shift(1)}>
+            <ChevronRight size={20} />
           </button>
         </div>
-        <div className="cal-grid">
+        <div className="cal">
           {WEEKDAYS.map((d, i) => (
-            <span key={i} className="cal-wd">
+            <span key={i} className="wd">
               {d}
             </span>
           ))}
@@ -58,9 +82,9 @@ export function HistoryScreen() {
                 key={key}
                 type="button"
                 disabled={key > today}
-                className={'cal-day' + (byDate.has(key) ? ' has' : '') + (key === today ? ' today' : '')}
-                aria-label={formatDateShort(key) + (byDate.has(key) ? ', workout logged' : '')}
-                onClick={() => go(key === today ? '/' : '/day/' + key)}
+                className={'d' + (byDate.has(key) ? ' has' : '') + (prs.has(key) ? ' pr' : '') + (key === today ? ' today' : '')}
+                aria-label={formatDateShort(key) + (byDate.has(key) ? ', workout logged' : '') + (prs.has(key) ? ', PR' : '')}
+                onClick={() => open(key)}
               >
                 {Number(key.slice(8))}
               </button>
@@ -69,31 +93,40 @@ export function HistoryScreen() {
             ),
           )}
         </div>
-        <div className="muted cal-foot">
-          {inMonth.length} workout{inMonth.length === 1 ? '' : 's'} this month · tap a day to view or log
-        </div>
       </div>
 
-      <div className="list">
-        {inMonth.map((s) => {
-          const strength = [...s.workout.exercises, ...s.cooldown.core];
-          const sets = strength.reduce((a, e) => a + e.sets.filter(isSetFilled).length, 0);
-          const cardio = s.warmup.cardio.length + s.cooldown.cardio.length;
-          return (
-            <button key={s.date} type="button" className="list-item" onClick={() => go(s.date === today ? '/' : '/day/' + s.date)}>
-              <span className="list-title">
-                {new Date(s.date + 'T00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}
-              </span>
-              <span>{bodyHeadline(s)}</span>
-              <span className="muted">
-                {[strength.length && `${strength.length} exercises`, sets && `${sets} sets`, cardio && `${cardio} cardio`]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+      {inMonth.length > 0 ? (
+        <section className="section-block">
+          <h2 className="h2">{first.toLocaleDateString(undefined, { month: 'long' })}</h2>
+          <div className="card flat">
+            {inMonth.map((s) => {
+              const strength = s.workout.exercises.length + s.cooldown.core.length;
+              const cardio = s.warmup.cardio.length + s.cooldown.cardio.length;
+              const routine = routineOf(s, templates ?? []);
+              const pr = prs.get(s.date);
+              return (
+                <button key={s.date} type="button" className="li" onClick={() => open(s.date)}>
+                  <span className="grow">
+                    <span className="row" style={{ gap: 8 }}>
+                      <span className="li-title">{parseDateKey(s.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</span>
+                      {routine && <span className="chip accent">{routine}</span>}
+                      {pr && <span className="chip pr">{pr} PR</span>}
+                    </span>
+                    <span className="li-sub" style={{ display: 'block' }}>
+                      {[strength && count(strength, 'exercise'), filledSetCount(s) && count(filledSetCount(s), 'set'), cardio && `${cardio} cardio`]
+                        .filter(Boolean)
+                        .join(' · ') || 'Notes only'}
+                    </span>
+                  </span>
+                  <ChevronRight size={18} className="muted" />
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ) : (
+        sessions && <div className="empty">No workouts this month. Tap a day to log one.</div>
+      )}
     </div>
   );
 }

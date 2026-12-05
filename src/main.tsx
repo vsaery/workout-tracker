@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import { db } from './db';
 import { dailySnapshot } from './lib/snapshots';
+// Fonts are bundled (and cached by the service worker), so they work offline. Latin subset only.
+import '@fontsource-variable/geist/wght.css';
+import '@fontsource-variable/geist-mono/wght.css';
 import './styles.css';
 
 // Dev-only handle for inspecting data from the browser console.

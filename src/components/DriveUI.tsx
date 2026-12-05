@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { Cloud, CloudOff, HardDriveUpload } from 'lucide-react';
 import { db } from '../db';
 import {
   autoBackup,
@@ -31,9 +32,7 @@ const describe = (b: BackupFile) =>
   }, saved ${formatDateShort(toDateKey(new Date(b.exportedAt)))}`;
 
 async function confirmAndRestore(backup: BackupFile): Promise<boolean> {
-  const ok = window.confirm(
-    `Restore ${describe(backup)}?\n\nThis replaces what's on this phone. The current data is kept as a snapshot first.`,
-  );
+  const ok = window.confirm(`Restore ${describe(backup)}?\n\nThis replaces what's on this phone. The current data is kept as a snapshot first.`);
   return ok && (await restoreFrom(backup));
 }
 
@@ -66,36 +65,40 @@ export function DriveAutoBackup() {
   return null;
 }
 
-/** One line under the day's log: Drive backup state, with a one-tap backup when needed. */
+/** One row under the day's log: backup state, with a one-tap backup when needed. */
 export function DriveStatusLine() {
   const state = useDriveState();
   const fp = useDataFingerprint();
   const { busy, error } = useDriveStatus();
-  if (!driveEnabled()) return null;
-  if (!state?.connected) {
-    return (
-      <p className="small-note drive-line">
-        <span className="muted">Only on this phone.</span>{' '}
-        <button type="button" className="link-btn" onClick={() => go('/settings')}>
-          Turn on Google Drive backup
-        </button>
-      </p>
-    );
-  }
-  const synced = fp !== undefined && fp === state.fingerprint;
+  const connected = driveEnabled() && !!state?.connected;
+  const synced = connected && fp !== undefined && fp === state?.fingerprint;
   return (
-    <div className="drive-line small-note">
-      {synced ? (
-        <span className="muted">☁ Backed up to Google Drive{state.lastBackupAt ? ` · ${relativeTime(state.lastBackupAt)}` : ''}</span>
-      ) : (
-        <>
-          <span className="muted">☁ Changes not in Google Drive yet</span>
-          <button type="button" className="link-btn" disabled={busy} onClick={() => void backupNow()}>
-            {busy ? 'Backing up…' : 'Back up now'}
-          </button>
-        </>
-      )}
-      {error && <span className="error">{error}</span>}
+    <div className="card flat">
+      <div className="li" style={{ minHeight: 52 }}>
+        {synced ? <Cloud size={20} className="muted" /> : <CloudOff size={20} className="muted" />}
+        <span className="grow li-sub wrap">
+          {synced
+            ? `Backed up to Google Drive${state?.lastBackupAt ? ` · ${relativeTime(state.lastBackupAt)}` : ''}`
+            : connected
+              ? 'Changes not in Google Drive yet'
+              : 'Saved on this phone only'}
+          {error && (
+            <span className="error" style={{ display: 'block' }}>
+              {error}
+            </span>
+          )}
+        </span>
+        {!synced &&
+          (connected ? (
+            <button type="button" className="btn-ghost" disabled={busy} onClick={() => void backupNow()}>
+              {busy ? 'Backing up…' : 'Back up now'}
+            </button>
+          ) : (
+            <button type="button" className="btn-ghost" onClick={() => go('/settings')}>
+              Back up
+            </button>
+          ))}
+      </div>
     </div>
   );
 }
@@ -103,46 +106,49 @@ export function DriveStatusLine() {
 function BackupPicker({ onDone }: { onDone: () => void }) {
   const [list, setList] = useState<DriveBackupInfo[] | null>(null);
   const { busy } = useDriveStatus();
+  if (list === null)
+    return (
+      <button type="button" className="btn quiet compact" disabled={busy} onClick={() => void listBackups().then((l) => setList(l ?? null))}>
+        Show backups in Google Drive
+      </button>
+    );
+  if (list.length === 0) return <p className="small-note">No backups found in your Google Drive yet.</p>;
   return (
-    <div className="snapshot-list">
-      {list === null ? (
-        <button type="button" className="btn secondary" disabled={busy} onClick={() => void listBackups().then((l) => setList(l ?? null))}>
-          Show backups in Google Drive
-        </button>
-      ) : list.length === 0 ? (
-        <p className="muted">No backups found in your Google Drive yet.</p>
-      ) : (
-        list.map((b) => (
-          <div key={b.id} className="snapshot-row">
-            <span>
-              {b.label}
-              <span className="muted"> · saved {new Date(b.modifiedTime).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
+    <div>
+      {list.map((b) => (
+        <div key={b.id} className="snapshot-row">
+          <span className="grow">
+            {b.label}
+            <span className="muted">
+              {' '}
+              · saved {new Date(b.modifiedTime).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
             </span>
-            <button
-              type="button"
-              className="link-btn"
-              disabled={busy}
-              onClick={async () => {
-                const backup = await downloadBackup(b.id);
-                if (backup && (await confirmAndRestore(backup))) onDone();
-              }}
-            >
-              Restore
-            </button>
-          </div>
-        ))
-      )}
+          </span>
+          <button
+            type="button"
+            className="link-btn"
+            disabled={busy}
+            onClick={async () => {
+              const backup = await downloadBackup(b.id);
+              if (backup && (await confirmAndRestore(backup))) onDone();
+            }}
+          >
+            Restore
+          </button>
+        </div>
+      ))}
     </div>
   );
 }
 
-/** Settings card: connect, back up now, restore, disconnect. */
-export function DriveCard() {
+/** Settings rows (inside a .group): on/off switch, then backup and restore when connected. */
+export function DriveRows() {
   const state = useDriveState();
   const { busy, error } = useDriveStatus();
   const [note, setNote] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   if (!driveEnabled()) return null;
+  const connected = !!state?.connected;
 
   const connect = async () => {
     setNote(null);
@@ -156,53 +162,67 @@ export function DriveCard() {
     }
   };
 
+  const toggle = () => {
+    if (busy) return;
+    if (!connected) void connect();
+    else if (window.confirm('Turn off Google Drive backup? Files already in your Drive are kept.')) void disconnectDrive();
+  };
+
   return (
-    <section className="card settings-card">
-      <h2>Google Drive backup</h2>
-      {!state?.connected ? (
-        <>
-          <p className="muted">
-            Keeps a copy of everything in your own Google Drive (folder “Workout Tracker backups”), so clearing Chrome or
-            changing phones loses nothing. The app can only see the files it creates.
-          </p>
-          <button type="button" className="btn" disabled={busy} onClick={() => void connect()}>
-            {busy ? 'Connecting…' : 'Turn on Google Drive backup'}
-          </button>
-        </>
-      ) : (
-        <>
-          <p>
-            {state.email ? `Backing up to ${state.email}` : 'Backing up to your Google Drive'}
-            <br />
-            <span className="muted">Last backup: {state.lastBackupAt ? relativeTime(state.lastBackupAt) : 'not yet'}</span>
-          </p>
-          <p className="muted">
-            Backs up automatically while you're signed in. Google signs you out after about an hour; then tap{' '}
-            <b>Back up now</b> on the Today screen. Keeps a “Latest” file plus a daily copy for 30 days.
-          </p>
-          <div className="btn-row">
-            <button type="button" className="btn" disabled={busy} onClick={() => void backupNow().then((r) => r && setNote(r === 'empty' ? 'Nothing to back up yet.' : 'Backed up.'))}>
-              {busy ? 'Working…' : 'Back up now'}
-            </button>
-            <button type="button" className="btn secondary" disabled={busy} onClick={() => setPicking(!picking)}>
-              Restore…
-            </button>
-          </div>
-          {picking && <BackupPicker onDone={() => { setPicking(false); setNote('Restored from Google Drive.'); }} />}
-          <button
-            type="button"
-            className="link-btn align-start"
-            onClick={() => {
-              if (window.confirm('Turn off Google Drive backup? Files already in your Drive are kept.')) void disconnectDrive();
-            }}
-          >
-            Turn off
-          </button>
-        </>
+    <>
+      <button type="button" className="gi" role="switch" aria-checked={connected} onClick={toggle}>
+        <span className="ic">
+          <HardDriveUpload size={20} />
+        </span>
+        <span className="grow">
+          <span className="li-title" style={{ display: 'block' }}>
+            Google Drive backup
+          </span>
+          <span className="li-sub" style={{ display: 'block' }}>
+            {busy && !connected
+              ? 'Connecting…'
+              : connected
+                ? `${state?.email ?? 'Your Drive'} · ${state?.lastBackupAt ? relativeTime(state.lastBackupAt) : 'not yet'}`
+                : 'Folder “Workout Tracker backups”'}
+          </span>
+        </span>
+        <span className={'toggle' + (connected ? ' on' : '')} aria-hidden="true" />
+      </button>
+      {(connected || note || error) && (
+        <div className="gi-body">
+          {connected && (
+            <>
+              <p className="small-note">
+                Backs up automatically while you're signed in. Google signs you out after about an hour; then tap <b>Back up now</b>. Keeps a “Latest” file
+                plus a daily copy for 30 days. The app only sees files it creates.
+              </p>
+              <div className="btn-row">
+                <button type="button" className="btn compact" disabled={busy} onClick={() => void backupNow().then((r) => r && setNote(r === 'empty' ? 'Nothing to back up yet.' : 'Backed up.'))}>
+                  {busy ? 'Working…' : 'Back up now'}
+                </button>
+                <button type="button" className="btn compact secondary" disabled={busy} onClick={() => setPicking(!picking)}>
+                  Restore…
+                </button>
+              </div>
+              {picking && (
+                <BackupPicker
+                  onDone={() => {
+                    setPicking(false);
+                    setNote('Restored from Google Drive.');
+                  }}
+                />
+              )}
+            </>
+          )}
+          {note && (
+            <p className="small-note" role="status">
+              {note}
+            </p>
+          )}
+          {error && <p className="error">{error}</p>}
+        </div>
       )}
-      {note && <p className="small-note" role="status">{note}</p>}
-      {error && <p className="small-note error">{error}</p>}
-    </section>
+    </>
   );
 }
 
@@ -218,14 +238,21 @@ export function DriveRestoreCard() {
     else setNone(true);
   };
   return (
-    <div className="start-card">
-      <h2>Used this app before?</h2>
-      <span className="muted small-label">Bring back your workouts from your Google Drive backup.</span>
+    <article className="card">
+      <div className="row">
+        <span className="ic accent">
+          <Cloud size={20} />
+        </span>
+        <div className="grow">
+          <div className="li-title">Used this app before?</div>
+          <div className="li-sub wrap">Bring back your workouts from your Google Drive backup.</div>
+        </div>
+      </div>
       <button type="button" className="btn" disabled={busy} onClick={() => void restore()}>
         {busy ? 'Looking in Google Drive…' : 'Restore from Google Drive'}
       </button>
-      {none && <span className="muted small-label">No backup with workouts found in that Google account. Drive backup is now on.</span>}
-      {error && <span className="error small-label">{error}</span>}
-    </div>
+      {none && <span className="small-note">No backup with workouts found in that Google account. Drive backup is now on.</span>}
+      {error && <span className="error">{error}</span>}
+    </article>
   );
 }

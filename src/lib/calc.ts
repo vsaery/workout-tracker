@@ -93,7 +93,7 @@ export function isBodyEmpty(b: SessionBody): boolean {
 }
 
 export function bodyOf(s: SessionBody): SessionBody {
-  return { warmup: s.warmup, workout: s.workout, cooldown: s.cooldown, notes: s.notes };
+  return { warmup: s.warmup, workout: s.workout, cooldown: s.cooldown, notes: s.notes, ...(s.routine ? { routine: s.routine } : {}) };
 }
 
 /**
@@ -105,20 +105,26 @@ export function cloneBody(b: SessionBody, opts: { keepNotes?: boolean } = {}): S
     ...e,
     id: newId(),
     rpe: undefined,
-    sets: e.sets.map((s) => ({ ...s, id: newId() })),
+    sets: e.sets.map((s) => ({ ...s, id: newId(), done: false })),
   });
   return {
     warmup: {
-      cardio: b.warmup.cardio.map((c) => ({ ...c, id: newId() })),
-      exercises: b.warmup.exercises.map((e) => ({ ...e, id: newId() })),
+      cardio: b.warmup.cardio.map((c) => ({ ...c, id: newId(), done: false })),
+      exercises: b.warmup.exercises.map((e) => ({ ...e, id: newId(), done: false })),
     },
     workout: { exercises: b.workout.exercises.map(cloneStrength) },
     cooldown: {
       core: b.cooldown.core.map(cloneStrength),
-      cardio: b.cooldown.cardio.map((c) => ({ ...c, id: newId() })),
+      cardio: b.cooldown.cardio.map((c) => ({ ...c, id: newId(), done: false })),
     },
     notes: opts.keepNotes ? b.notes : '',
+    ...(b.routine ? { routine: b.routine } : {}),
   };
+}
+
+/** A set counts as done when ticked; sets from before v1.2 (no flag) count as done when filled. */
+export function setIsDone(s: SetEntry): boolean {
+  return s.done ?? isSetFilled(s);
 }
 
 export function bodyHeadline(b: SessionBody): string {

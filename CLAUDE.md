@@ -8,6 +8,8 @@ A personal workout-tracking web app, installed on an Android phone as a PWA (Pro
 - **Offline-first.** Every feature works with no network. Never lose entered data: autosave on every change.
 - **Fast entry.** Numeric keypad for numbers (`inputmode="decimal"`); "Add set" copies the previous set; last session's values show as placeholders, with a "Use last" button to copy them. (No +/− steppers: they didn't fit set rows at 360px.)
 - **Theme follows the phone** (`prefers-color-scheme`): light and dark both supported.
+- **Look (v1.2, designed with V0)**: safety-orange accent, gold for PRs, Geist / Geist Mono fonts (`@fontsource-variable`, bundled so they work offline), Lucide icons (`lucide-react`). Tokens are CSS variables at the top of `src/styles.css`.
+- **Logging flow**: set rows are `# · Reps · kg · ✓`. Tapping ✓ marks the set done and fills empty cells from the placeholders (last time / previous set). Ticking the last set opens the RPE bottom sheet, which then opens the next exercise. Only the current exercise is expanded; the rest are compact rows. A sticky stepper (Warm up / Workout / Core) shows progress and jumps between sections. Warm-up and cardio items have their own ✓.
 
 ## Daily workout structure
 Each day's session has three sections, in this order:
@@ -61,7 +63,8 @@ Not in v1: rest timer, two-way cloud sync, accounts, unit switching, in-app AI c
 - **Stack**: React + TypeScript + Vite. Keep dependencies few.
 - **PWA**: `vite-plugin-pwa` (manifest, service worker, offline caching, installable "Add to Home screen"). Icons + theme color included.
 - **Storage**: IndexedDB via Dexie. All data stays on the device. Version the schema; write migrations instead of breaking old data.
-- **Charts**: hand-made SVG line chart (`src/components/LineChart.tsx`), no chart library.
+- **Charts**: hand-made SVG line chart and sparkline (`src/components/LineChart.tsx`), no chart library.
+- **Bottom sheets**: `src/components/Sheet.tsx` (portal + scrim, Escape closes). Used for RPE, exercise settings, save as routine, profile.
 - **Styling**: plain CSS / CSS modules with CSS variables for light/dark themes. No heavy UI framework.
 - **Routing**: simple client routing (hash-based so it works on any static host).
 - **Hosting**: GitHub Pages (see "Deploying and upgrading" below). Static bundle with relative paths; HTTPS is required for PWA install.
@@ -72,13 +75,15 @@ Types in `src/types.ts`, Dexie schema in `src/db.ts`.
 - `templates` (routines): ++id, name, body (same shape as a session).
 - `meta`: key/value (e.g. `lastBackupAt`).
 - Exercises are stored **by name** inside entries. The exercise library is **derived** (`buildLibrary` in `src/lib/calc.ts`) from seed list + routines + sessions; the latest use decides weightMode/measure/bar weight. No separate library table.
-- Strength entry: { name, weightMode, baseWeightKg?, measure (reps|time), sets[{ reps?, weightKg?, durationSec? }], rpe? }.
+- Strength entry: { name, weightMode, baseWeightKg?, measure (reps|time), sets[{ reps?, weightKg?, durationSec?, done? }], rpe? }.
+- v1.2 optional fields (no migration): `done?` on sets, cardio and warm-up items (undefined = old data, counts as done when filled in: `setIsDone`, `cardioDone`, `warmupDone`); `routine?` on a session body (name of the routine the day was started from; older days are matched by exercise overlap in `routineOf`); `source?: "claude"` on routines imported from Claude. `cloneBody` resets `done` to false.
+- Derived stats (rotation "up next", PR timeline, weekly stats/streak, avg RPE, progress per section) live in `src/lib/insights.ts`.
 - PRs compare against days *before* the session's date, using total weight (per side × 2 + bar). No PR badge the first time an exercise is logged.
 
 ## Project layout
-- `src/lib/` pure logic (calc, dates, backup, seed, coach, snapshots, drive) + Vitest tests
-- `src/components/` inputs, cards (Strength/Cardio/Warmup), SessionEditor (shared by days and routines), LineChart
-- `src/screens/` Session (Today / any day), History, Progress, Routines, Settings
+- `src/lib/` pure logic (calc, insights, dates, backup, seed, coach, snapshots, drive) + Vitest tests
+- `src/components/` inputs, cards (Strength/Cardio/Warmup), SessionEditor (shared by days and routines; exports the Stepper), Sheet, LineChart
+- `src/screens/` Session (Today / any day), History, Progress, Routines, Coach (+ Import page at `#/coach/import`), Settings
 - `src/hooks.ts` hash routing, live Dexie queries, debounced autosave (flushes on hide/unmount)
 - `public/` icons; regenerate PNGs with `powershell -File scripts/make-icons.ps1`
 

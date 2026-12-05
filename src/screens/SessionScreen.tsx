@@ -1,20 +1,142 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { Activity, ArrowRight, BookmarkPlus, ChevronLeft, ChevronRight, Copy, Dumbbell, Ellipsis, Footprints, Play, Repeat2 } from 'lucide-react';
 import { db, getMeta } from '../db';
 import { go, useAutosave, useLibrary, useSessions, useTemplates } from '../hooks';
 import { LAST_BACKUP_KEY } from '../lib/backup';
 import { bodyHeadline, bodyOf, cloneBody, emptyBody, isBodyEmpty } from '../lib/calc';
-import { daysBetween, formatDateLong, formatDateShort, parseDateKey, toDateKey, todayKey } from '../lib/dates';
-import { IconChevron } from '../components/icons';
-import { SessionEditor } from '../components/SessionEditor';
+import { daysBetween, formatDateShort, parseDateKey, toDateKey, todayKey } from '../lib/dates';
+import { exerciseNames, nextRoutine, routineLastDone, routineOf } from '../lib/insights';
+import { firstInSection, newStrength, resolveOpen, SessionEditor, Stepper, type OpenState, type SectionId } from '../components/SessionEditor';
 import { DriveRestoreCard, DriveStatusLine } from '../components/DriveUI';
+import { Sheet } from '../components/Sheet';
+import { newId } from '../lib/ids';
 import { useDriveState } from '../driveSync';
-import type { SessionBody } from '../types';
+import type { Session, SessionBody, Template } from '../types';
 
 function shiftDay(date: string, delta: number) {
   const d = parseDateKey(date);
   d.setDate(d.getDate() + delta);
   return toDateKey(d);
+}
+
+const weekdayDate = (date: string) => parseDateKey(date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+const count = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+function StartPanel({
+  sessions,
+  templates,
+  date,
+  onStart,
+}: {
+  sessions: Session[];
+  templates: Template[];
+  date: string;
+  onStart: (b: SessionBody) => void;
+}) {
+  const next = useMemo(() => nextRoutine(sessions, templates), [sessions, templates]);
+  const lastDone = useMemo(() => routineLastDone(sessions, templates), [sessions, templates]);
+  const past = sessions.filter((s) => s.date !== date).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
+  const others = templates.filter((t) => t !== next);
+  const startRoutine = (t: Template) => onStart({ ...cloneBody(t.body, { keepNotes: true }), routine: t.name });
+  const scratch = (s: SectionId) => {
+    const b = emptyBody();
+    if (s === 'warmup') b.warmup.cardio.push({ id: newId(), machine: 'treadmill' });
+    else if (s === 'workout') b.workout.exercises.push(newStrength());
+    else b.cooldown.core.push(newStrength());
+    onStart(b);
+  };
+
+  return (
+    <>
+      {next && (
+        <article className="card up-next">
+          <div className="row">
+            <span className="eyebrow grow">Up next in your rotation</span>
+            <Repeat2 size={16} />
+          </div>
+          <div>
+            <div className="h1">{next.name}</div>
+            <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>
+              {[lastDone.get(next.name) ? `Last done ${formatDateShort(lastDone.get(next.name)!)}` : 'Not done yet', count(exerciseNames(next.body).length, 'exercise')].join(' · ')}
+            </div>
+          </div>
+          <div className="chip-list">
+            {exerciseNames(next.body)
+              .slice(0, 4)
+              .map((n) => (
+                <span key={n} className="chip">
+                  {n}
+                </span>
+              ))}
+            {exerciseNames(next.body).length > 4 && <span className="chip">+{exerciseNames(next.body).length - 4}</span>}
+          </div>
+          <button type="button" className="btn accent" onClick={() => startRoutine(next)}>
+            <Play size={16} /> Start {next.name}
+          </button>
+        </article>
+      )}
+
+      {others.length > 0 && (
+        <section className="section-block">
+          <h2 className="h2">{next ? 'Other routines' : 'Routines'}</h2>
+          <div className="routine-grid">
+            {others.map((t) => (
+              <button key={t.id} type="button" className="routine" onClick={() => startRoutine(t)}>
+                <b>{t.name}</b>
+                <span>
+                  {count(exerciseNames(t.body).length, 'exercise')}
+                  {lastDone.get(t.name) ? ` · ${formatDateShort(lastDone.get(t.name)!)}` : ''}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {past.length > 0 && (
+        <section className="section-block">
+          <h2 className="h2">Repeat a past workout</h2>
+          <div className="card flat">
+            {past.map((s) => (
+              <button key={s.date} type="button" className="li" onClick={() => onStart({ ...cloneBody(s), routine: routineOf(s, templates) })}>
+                <span className="grow">
+                  <span className="li-title" style={{ display: 'block' }}>
+                    {weekdayDate(s.date)}
+                  </span>
+                  <span className="li-sub" style={{ display: 'block' }}>
+                    {bodyHeadline(s)}
+                  </span>
+                </span>
+                <Copy size={16} className="muted" />
+              </button>
+            ))}
+          </div>
+          <button type="button" className="link-btn align-start" onClick={() => go('/history')}>
+            See all in History <ArrowRight size={16} />
+          </button>
+        </section>
+      )}
+
+      <section className="section-block">
+        <h2 className="h2">{next || past.length ? 'Or start from scratch' : 'Start logging'}</h2>
+        <div className="scratch">
+          <button type="button" onClick={() => scratch('warmup')}>
+            <Footprints size={20} />
+            Warm up
+          </button>
+          <button type="button" onClick={() => scratch('workout')}>
+            <Dumbbell size={20} />
+            Workout
+          </button>
+          <button type="button" onClick={() => scratch('core')}>
+            <Activity size={20} />
+            Core
+          </button>
+        </div>
+      </section>
+    </>
+  );
 }
 
 export function SessionScreen({ date }: { date: string }) {
@@ -25,6 +147,7 @@ export function SessionScreen({ date }: { date: string }) {
   const library = useLibrary(sessions, templates);
 
   const [body, setBody] = useState<SessionBody | null>(null);
+  const [open, setOpen] = useState<OpenState>(undefined);
   const createdAt = useRef<number>(Date.now());
 
   const { schedule, flush } = useAutosave<{ date: string; body: SessionBody }>(async ({ date: d, body: b }) => {
@@ -69,53 +192,86 @@ export function SessionScreen({ date }: { date: string }) {
   const sessionCount = sessions?.length ?? 0;
   // Either a backup file or a Google Drive backup counts.
   const lastBackupMs = Math.max(lastFileBackup ? Date.parse(lastFileBackup) : 0, drive?.connected ? drive.lastBackupAt ?? 0 : 0);
-  const needsBackup =
-    isToday && sessionCount >= 3 && (!lastBackupMs || daysBetween(toDateKey(new Date(lastBackupMs)), today) >= 14);
+  const needsBackup = isToday && sessionCount >= 3 && (!lastBackupMs || daysBetween(toDateKey(new Date(lastBackupMs)), today) >= 14);
   const appIsEmpty = sessions !== undefined && templates !== undefined && sessions.length === 0 && templates.length === 0;
 
   const [saveName, setSaveName] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const saveRoutine = async () => {
     if (!body || !saveName?.trim()) return;
     const now = Date.now();
-    await db.templates.add({ name: saveName.trim(), body: cloneBody(body), createdAt: now, updatedAt: now });
+    const name = saveName.trim();
+    const { routine: _r, ...rest } = cloneBody(body, { keepNotes: true });
+    await db.templates.add({ name, body: rest, createdAt: now, updatedAt: now });
+    update({ ...body, routine: name });
     setSaveName(null);
-    setSavedMsg(`Saved routine “${saveName.trim()}”.`);
+    setSavedMsg(`Saved routine “${name}”.`);
     window.setTimeout(() => setSavedMsg(null), 4000);
   };
 
-  const past = (sessions ?? []).filter((s) => s.date !== date).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
   const empty = body ? isBodyEmpty(body) : false;
+  const openId = body ? resolveOpen(body, open) : null;
+  const jump = (s: SectionId) => {
+    if (!body) return;
+    setOpen(firstInSection(body, s));
+    requestAnimationFrame(() => document.getElementById('sec-' + s)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
+  const deleteDay = () => {
+    if (!body || !window.confirm(`Delete everything logged on ${formatDateShort(date)}?`)) return;
+    setOpen(undefined);
+    update(emptyBody());
+  };
 
   return (
     <div className="screen">
-      <header className="screen-head day-head">
-        <button type="button" className="icon-btn" aria-label="Previous day" onClick={() => go('/day/' + shiftDay(date, -1))}>
-          <IconChevron dir="left" />
-        </button>
-        <div className="day-title">
-          <h1>{isToday ? 'Today' : formatDateShort(date)}</h1>
-          <span className="muted">{formatDateLong(date)}</span>
+      <header className="top">
+        <div className="top-row">
+          <button type="button" className="icon-btn plain" aria-label="Previous day" onClick={() => go('/day/' + shiftDay(date, -1))}>
+            <ChevronLeft size={22} />
+          </button>
+          <div className="title">
+            <span className="eyebrow">{isToday ? `Today · ${weekdayDate(date)}` : weekdayDate(date)}</span>
+            <span className="h1">{body?.routine || (isToday ? 'Today' : formatDateShort(date))}</span>
+          </div>
+          {date < today && (
+            <button
+              type="button"
+              className="icon-btn plain"
+              aria-label="Next day"
+              onClick={() => {
+                const next = shiftDay(date, 1);
+                go(next === today ? '/' : '/day/' + next);
+              }}
+            >
+              <ChevronRight size={22} />
+            </button>
+          )}
+          {body && !empty && (
+            <div className="item-menu">
+              <button type="button" className="icon-btn" aria-label="Day options" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
+                <Ellipsis size={20} />
+              </button>
+              {menuOpen && (
+                <div className="menu-pop" role="menu" onClick={() => setMenuOpen(false)}>
+                  <button type="button" role="menuitem" onClick={() => setSaveName(body.routine ?? '')}>
+                    Save as routine
+                  </button>
+                  {!isToday && (
+                    <button type="button" role="menuitem" onClick={() => go('/')}>
+                      Back to today
+                    </button>
+                  )}
+                  <button type="button" role="menuitem" className="danger" onClick={deleteDay}>
+                    Delete this day
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
-        <button
-          type="button"
-          className="icon-btn"
-          aria-label="Next day"
-          disabled={date >= today}
-          onClick={() => {
-            const next = shiftDay(date, 1);
-            go(next === today ? '/' : '/day/' + next);
-          }}
-        >
-          <IconChevron dir="right" />
-        </button>
+        {body && !empty && <Stepper body={body} openId={openId} onJump={jump} />}
       </header>
-
-      {!isToday && (
-        <button type="button" className="link-btn back-today" onClick={() => go('/')}>
-          Back to today
-        </button>
-      )}
 
       {needsBackup && (
         <div className="banner">
@@ -131,84 +287,55 @@ export function SessionScreen({ date }: { date: string }) {
 
       {isToday && appIsEmpty && <DriveRestoreCard />}
 
-      {body && empty && (templates?.length || past.length) ? (
-        <div className="start-card">
-          <h2>Start from</h2>
-          {templates && templates.length > 0 && (
-            <div className="chip-list">
-              {templates.map((t) => (
-                <button key={t.id} type="button" className="chip-btn" onClick={() => update(cloneBody(t.body, { keepNotes: true }))}>
-                  {t.name}
-                </button>
-              ))}
-            </div>
-          )}
-          {past.length > 0 && (
-            <>
-              <span className="muted small-label">Repeat a past workout</span>
-              <div className="past-list">
-                {past.map((s) => (
-                  <button key={s.date} type="button" className="past-btn" onClick={() => update(cloneBody(s))}>
-                    <span className="past-date">{formatDateShort(s.date)}</span>
-                    <span className="past-names">{bodyHeadline(s)}</span>
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-          <span className="muted small-label">…or add items below.</span>
-        </div>
-      ) : null}
-
-      {body ? (
-        <SessionEditor body={body} onChange={update} library={library} date={date} sessions={sessions} />
-      ) : slow ? (
-        <div className="start-card" role="alert">
-          <h2>Your data is taking too long to load</h2>
-          <span className="muted small-label">
-            The phone's browser storage isn't responding. Your workouts are still saved. Close the app completely (swipe it
-            away from recent apps) and open it again. If that doesn't help, restart the phone.
-          </span>
-          <button type="button" className="btn" onClick={() => window.location.reload()}>
-            Try again
-          </button>
-        </div>
+      {!body ? (
+        slow ? (
+          <div className="card" role="alert">
+            <div className="ex-name">Your data is taking too long to load</div>
+            <p className="muted">
+              The phone's browser storage isn't responding. Your workouts are still saved. Close the app completely (swipe it away from
+              recent apps) and open it again. If that doesn't help, restart the phone.
+            </p>
+            <button type="button" className="btn" onClick={() => window.location.reload()}>
+              Try again
+            </button>
+          </div>
+        ) : (
+          <div className="muted center">Loading…</div>
+        )
+      ) : empty ? (
+        <StartPanel sessions={sessions ?? []} templates={templates ?? []} date={date} onStart={(b) => { setOpen(undefined); update(b); }} />
       ) : (
-        <div className="muted center">Loading…</div>
+        <>
+          <SessionEditor body={body} onChange={update} library={library} date={date} sessions={sessions} open={open} onOpen={setOpen} />
+          <DriveStatusLine />
+          <button type="button" className="btn secondary" onClick={() => setSaveName(body.routine ?? '')}>
+            <BookmarkPlus size={16} /> Save as routine
+          </button>
+          {savedMsg && (
+            <p className="small-note center" role="status">
+              {savedMsg}
+            </p>
+          )}
+        </>
       )}
 
-      {body && !empty && (
-        <div className="footer-actions">
-          {saveName === null ? (
-            <button type="button" className="btn secondary" onClick={() => setSaveName('')}>
-              Save as routine
+      {saveName !== null && (
+        <Sheet label="Save as routine" onClose={() => setSaveName(null)}>
+          <div className="ex-name">Save as routine</div>
+          <form
+            className="stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void saveRoutine();
+            }}
+          >
+            <input className="text-input" autoFocus placeholder="Routine name, e.g. Push day" value={saveName} onChange={(e) => setSaveName(e.target.value)} />
+            <p className="small-note">Saves today's exercises and numbers. Start it any day from the Today screen.</p>
+            <button type="submit" className="btn accent" disabled={!saveName.trim()}>
+              Save routine
             </button>
-          ) : (
-            <form
-              className="inline-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void saveRoutine();
-              }}
-            >
-              <input
-                className="text-input"
-                autoFocus
-                placeholder="Routine name, e.g. Push day"
-                value={saveName}
-                onChange={(e) => setSaveName(e.target.value)}
-              />
-              <button type="submit" className="btn" disabled={!saveName.trim()}>
-                Save
-              </button>
-              <button type="button" className="btn secondary" onClick={() => setSaveName(null)}>
-                Cancel
-              </button>
-            </form>
-          )}
-          <p className="muted small-note" role="status">{savedMsg ?? 'Saved automatically on this phone.'}</p>
-          <DriveStatusLine />
-        </div>
+          </form>
+        </Sheet>
       )}
     </div>
   );
