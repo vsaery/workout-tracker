@@ -45,8 +45,14 @@ An optional free-text note per session.
    - Claude replies with routines in ```` ```workout-routine ```` JSON blocks; "Import routines from Claude" (`parseRoutines`) turns pasted replies into Routines. The parser is lenient (numbers as strings, `"sets": 3, "reps": 10, "kg": 20` shorthand, plain JSON, arrays). **Keep the format example in the prompt and the parser in sync.**
    - Routine notes carry Claude's tips and are copied to the day you start the routine.
    - A built-in coach calling the Claude API was considered and deferred: it is billed separately from the Claude app subscription and needs an API key.
+7. **Google Drive backup** (so clearing Chrome or changing phones loses nothing). No backend:
+   - Google Identity Services **token model** (`src/lib/googleAuth.ts`), scope `drive.file` only (the app sees just the files it creates). OAuth client ID in `src/config.ts`; empty = feature hidden. Client is in Google Cloud project "Workout Tracker"; authorized JavaScript origins `https://vsaery.github.io` and `http://localhost:5173`. Consent screen needs the privacy policy at `public/privacy.html` (keep it accurate if data handling changes).
+   - Drive REST via `fetch` (`src/lib/drive.ts`). Folder "Workout Tracker backups": `workout-backup-latest.json` + one dated copy per day, newest 30 kept (`src/lib/driveBackup.ts`). Files use the normal backup format, so they also restore via "Restore from backup file".
+   - Tokens last ~1 hour (cached in localStorage `driveToken`); no refresh tokens without a server. `DriveAutoBackup` backs up silently only while a token is valid (30 s after a change, every 3 min, on hide); otherwise the Today screen shows "Back up now" (the GIS popup needs a user tap).
+   - Safety: an empty app never uploads; uploads are skipped when the data fingerprint is unchanged; connecting offers a restore when Drive holds more workouts than the phone; restoring takes a snapshot first. The empty Today screen shows "Restore from Google Drive".
+   - State in `meta` under `drive` ({ connected, email, lastBackupAt, fingerprint }); UI in `src/components/DriveUI.tsx`, actions in `src/driveSync.ts`.
 
-Not in v1: rest timer, cloud sync, accounts, unit switching, in-app AI calls.
+Not in v1: rest timer, two-way cloud sync, accounts, unit switching, in-app AI calls.
 
 ## Units
 - Weight: **kg**. Speed: **km/h**. Incline: %. Duration: mm:ss. Store numbers unitless in these units.
@@ -70,7 +76,7 @@ Types in `src/types.ts`, Dexie schema in `src/db.ts`.
 - PRs compare against days *before* the session's date, using total weight (per side × 2 + bar). No PR badge the first time an exercise is logged.
 
 ## Project layout
-- `src/lib/` pure logic (calc, dates, backup, seed) + Vitest tests
+- `src/lib/` pure logic (calc, dates, backup, seed, coach, snapshots, drive) + Vitest tests
 - `src/components/` inputs, cards (Strength/Cardio/Warmup), SessionEditor (shared by days and routines), LineChart
 - `src/screens/` Session (Today / any day), History, Progress, Routines, Settings
 - `src/hooks.ts` hash routing, live Dexie queries, debounced autosave (flushes on hide/unmount)

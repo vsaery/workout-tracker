@@ -250,7 +250,12 @@ export function SettingsScreen() {
         </button>
       </section>
 
-      <p className="muted center small-note">Workout Tracker v{__APP_VERSION__}</p>
+      <p className="muted center small-note">
+        Workout Tracker v{__APP_VERSION__} ·{' '}
+        <a href="./privacy.html" target="_blank" rel="noreferrer">
+          Privacy policy
+        </a>
+      </p>
     </div>
   );
 }
