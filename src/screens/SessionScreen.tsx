@@ -11,6 +11,7 @@ import { firstInSection, newStrength, resolveOpen, SessionEditor, Stepper, type 
 import { DriveRestoreCard, DriveStatusLine } from '../components/DriveUI';
 import { Sheet } from '../components/Sheet';
 import { newId } from '../lib/ids';
+import { loadSession } from '../lib/loadSession';
 import { useDriveState } from '../driveSync';
 import type { Session, SessionBody, Template } from '../types';
 
@@ -158,29 +159,39 @@ export function SessionScreen({ date }: { date: string }) {
     }
   });
 
-  // Load the session for this date; flush the previous day's pending save first.
+  // Load the session for this date (reconnecting to storage if it hangs); flush pending saves on leave.
+  const [attempt, setAttempt] = useState(0);
+  const [loadError, setLoadError] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
     setBody(null);
-    db.sessions.get(date).then((s) => {
-      if (cancelled) return;
-      createdAt.current = s?.createdAt ?? Date.now();
-      setBody(s ? bodyOf(s) : emptyBody());
-    });
+    setLoadError(null);
+    loadSession(db, date).then(
+      (s) => {
+        if (cancelled) return;
+        createdAt.current = s?.createdAt ?? Date.now();
+        setBody(s ? bodyOf(s) : emptyBody());
+      },
+      (e: unknown) => {
+        if (cancelled) return;
+        console.error('Loading', date, 'failed', e);
+        setLoadError(e instanceof Error ? `${e.name}: ${e.message}` : String(e));
+      },
+    );
     return () => {
       cancelled = true;
       flush();
     };
-  }, [date, flush]);
+  }, [date, flush, attempt]);
 
   // Browser storage normally answers in milliseconds; if it hangs, say so instead of "Loading…" forever.
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     setSlow(false);
     if (body) return;
-    const t = window.setTimeout(() => setSlow(true), 6000);
+    const t = window.setTimeout(() => setSlow(true), 8000);
     return () => window.clearTimeout(t);
-  }, [body]);
+  }, [body, attempt]);
 
   const update = (b: SessionBody) => {
     setBody(b);
@@ -288,15 +299,19 @@ export function SessionScreen({ date }: { date: string }) {
       {isToday && appIsEmpty && <DriveRestoreCard />}
 
       {!body ? (
-        slow ? (
+        slow || loadError ? (
           <div className="card" role="alert">
-            <div className="ex-name">Your data is taking too long to load</div>
+            <div className="ex-name">{loadError ? `Couldn't load ${formatDateShort(date)}` : 'Your data is taking too long to load'}</div>
             <p className="muted">
-              The phone's browser storage isn't responding. Your workouts are still saved. Close the app completely (swipe it away from
-              recent apps) and open it again. If that doesn't help, restart the phone.
+              The phone's browser storage isn't responding. Your workouts are still saved. Tap Try again; if that doesn't help, close the
+              app completely (swipe it away from recent apps) and open it again.
             </p>
-            <button type="button" className="btn" onClick={() => window.location.reload()}>
+            {loadError && <p className="small-note">Details: {loadError}</p>}
+            <button type="button" className="btn accent" onClick={() => setAttempt((n) => n + 1)}>
               Try again
+            </button>
+            <button type="button" className="btn quiet" onClick={() => window.location.reload()}>
+              Reload app
             </button>
           </div>
         ) : (

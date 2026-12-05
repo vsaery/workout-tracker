@@ -62,7 +62,7 @@ Not in v1: rest timer, two-way cloud sync, accounts, unit switching, in-app AI c
 ## Technical decisions
 - **Stack**: React + TypeScript + Vite. Keep dependencies few.
 - **PWA**: `vite-plugin-pwa` (manifest, service worker, offline caching, installable "Add to Home screen"). Icons + theme color included.
-- **Storage**: IndexedDB via Dexie. All data stays on the device. Version the schema; write migrations instead of breaking old data.
+- **Storage**: IndexedDB via Dexie. All data stays on the device. Version the schema; write migrations instead of breaking old data. Days load through `loadSession` (`src/lib/loadSession.ts`): if a read hangs for 2.5 s it reopens the connection and retries; failures are shown on screen with details (never swallowed).
 - **Charts**: hand-made SVG line chart and sparkline (`src/components/LineChart.tsx`), no chart library.
 - **Bottom sheets**: `src/components/Sheet.tsx` (portal + scrim, Escape closes). Used for RPE, exercise settings, save as routine, profile.
 - **Styling**: plain CSS / CSS modules with CSS variables for light/dark themes. No heavy UI framework.
