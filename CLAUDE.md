@@ -7,7 +7,7 @@ A personal workout-tracking web app, installed on an Android phone as a PWA (Pro
 - **Mobile-first.** Design for ~360–412px wide Android screens; desktop is secondary.
 - **Offline-first.** Every feature works with no network. Never lose entered data: autosave on every change.
 - **Fast entry.** Numeric keypad for numbers (`inputmode="decimal"`); "Add set" copies the previous set; last session's values show as placeholders, with a "Use last" button to copy them. (No +/− steppers: they didn't fit set rows at 360px.)
-- **Theme follows the phone** (`prefers-color-scheme`): light and dark both supported.
+- **Theme**: follows the phone (`prefers-color-scheme`) by default; Settings → App → Theme can force Light or Dark. Stored per device in localStorage `theme` (not in backups), applied as `data-theme` on `<html>` by an inline script in `index.html` before first paint (`src/lib/theme.ts` mirrors it).
 - **Look (v1.2, designed with V0)**: safety-orange accent, gold for PRs, Geist / Geist Mono fonts (`@fontsource-variable`, bundled so they work offline), Lucide icons (`lucide-react`). Tokens are CSS variables at the top of `src/styles.css`.
 - **Logging flow**: set rows are `# · Reps · kg · ✓`. Tapping ✓ marks the set done and fills empty cells from the placeholders (last time / previous set). Ticking the last set opens the RPE bottom sheet, which then opens the next exercise. Only the current exercise is expanded; the rest are compact rows. A sticky stepper (Warm up / Workout / Core) shows progress and jumps between sections. Warm-up and cardio items have their own ✓.
 

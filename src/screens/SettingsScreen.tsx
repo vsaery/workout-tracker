@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowLeft, Camera, ChevronDown, ChevronRight, Database, Download, RefreshCw, Ruler, Share2, ShieldCheck, Smartphone, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, Camera, ChevronDown, ChevronRight, Database, Download, RefreshCw, Ruler, Share2, ShieldCheck, Smartphone, SunMoon, Trash2, Upload } from 'lucide-react';
 import { db, getMeta, setMeta } from '../db';
 import { go } from '../hooks';
 import { DriveRows } from '../components/DriveUI';
+import { Segmented } from '../components/inputs';
 import { useDriveState } from '../driveSync';
 import { createBackup, LAST_BACKUP_KEY, parseBackup, restoreBackup } from '../lib/backup';
 import { formatDateShort, toDateKey, todayKey } from '../lib/dates';
+import { getThemePref, setThemePref, type ThemePref } from '../lib/theme';
 import { listSnapshots, MAX_SNAPSHOTS, restoreSnapshot, takeSnapshot, type Snapshot } from '../lib/snapshots';
 
 const REASON: Record<Snapshot['reason'], string> = {
@@ -51,6 +53,7 @@ export function SettingsScreen() {
   const [message, setMessage] = useState<string | null>(null);
   const [openSnaps, setOpenSnaps] = useState(false);
   const [openInstall, setOpenInstall] = useState(false);
+  const [theme, setTheme] = useState<ThemePref>(getThemePref);
   const [updateStatus, setUpdateStatus] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -241,6 +244,31 @@ export function SettingsScreen() {
       <section className="section-block">
         <h2 className="h2">App</h2>
         <div className="group">
+          <div className="gi theme-row">
+            <span className="ic">
+              <SunMoon size={20} />
+            </span>
+            <div className="grow">
+              <span className="li-title" style={{ display: 'block' }}>
+                Theme
+              </span>
+              <span className="li-sub" style={{ display: 'block' }}>
+                {theme === 'system' ? 'Follows your phone' : theme === 'light' ? 'Always light' : 'Always dark'}
+              </span>
+              <Segmented<ThemePref>
+                value={theme}
+                onChange={(t) => {
+                  setTheme(t);
+                  setThemePref(t);
+                }}
+                options={[
+                  { value: 'system', label: 'System' },
+                  { value: 'light', label: 'Light' },
+                  { value: 'dark', label: 'Dark' },
+                ]}
+              />
+            </div>
+          </div>
           <Item icon={<Ruler size={20} />} title="Units" end={<span className="status">kg · km/h</span>} />
           <Item
             icon={<RefreshCw size={20} />}

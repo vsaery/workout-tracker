@@ -1,6 +1,7 @@
 /* =====================================================================
    Tokens. One brand colour (safety orange) for actions, one reward colour (gold) for PRs.
-   Theme follows the phone (prefers-color-scheme).
+   Theme follows the phone (prefers-color-scheme) unless Settings forces light or dark
+   (data-theme on <html>, see src/lib/theme.ts). Keep the two dark blocks identical.
    ===================================================================== */
 :root {
   --bg: #f3f3f1;
@@ -25,8 +26,9 @@
   color-scheme: light;
 }
 
+/* Dark when the phone is dark, unless Settings forces light… */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     --bg: #121314;
     --surface: #1b1c1e;
     --surface-2: #26272a;
@@ -41,6 +43,23 @@
     --danger: #ff7a6e;
     color-scheme: dark;
   }
+}
+
+/* …and whenever Settings forces dark. */
+:root[data-theme='dark'] {
+  --bg: #121314;
+  --surface: #1b1c1e;
+  --surface-2: #26272a;
+  --text: #f1f1ef;
+  --muted: #91949a;
+  --border: #2d2e32;
+  --accent: #ff6a33;
+  --accent-text: #1c0b03;
+  --accent-soft: #3a2015;
+  --pr: #f0c150;
+  --pr-soft: #342a10;
+  --danger: #ff7a6e;
+  color-scheme: dark;
 }
 
 * {
@@ -1532,4 +1551,17 @@ textarea:focus {
 .check.sm {
   width: 44px;
   height: 44px;
+}
+
+/* Theme switch in Settings: full-width segmented control under the title. */
+.theme-row {
+  align-items: flex-start;
+}
+
+.theme-row .ic {
+  margin-top: 2px;
+}
+
+.theme-row .segmented {
+  margin-top: 10px;
 }
