@@ -77,7 +77,7 @@ Types in `src/types.ts`, Dexie schema in `src/db.ts`.
 - `public/` icons; regenerate PNGs with `powershell -File scripts/make-icons.ps1`
 
 ## Deploying and upgrading without losing data
-Hosted on **GitHub Pages**. `.github/workflows/deploy.yml` runs tests and the build on every push to `main` and publishes only if both pass. The user installed the app on their Android phone from the live URL (Chrome → Install app).
+Hosted on **GitHub Pages**: live at https://vsaery.github.io/workout-tracker/ (repo `vsaery/workout-tracker`, public: code only, never data). Commits use the GitHub no-reply email set in the repo's local git config. `.github/workflows/deploy.yml` runs tests and the build on every push to `main` and publishes only if both pass. The user installed the app on their Android phone from the live URL (Chrome → Install app).
 
 **Workout data lives only in the phone's IndexedDB, tied to the site's address.** Rules for every change:
 1. **Never change the address.** Don't rename the GitHub repo or the GitHub account, and don't move hosts: the installed app and its data are bound to that origin and path. If a move is ever unavoidable, the user must export a backup file first and restore it on the new address.
