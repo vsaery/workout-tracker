@@ -16,7 +16,7 @@ A minimal workout log for the gym, built to be used one-handed on an Android pho
 - **Reuse:** start a day from a saved routine or a past workout, and pick exercise names from an autocomplete list.
 - **History:** a calendar of past sessions; tap a day to view or edit it.
 - **Progress & PRs:** per-exercise charts of top set, estimated 1RM and volume, with personal-record badges.
-- **Gym reminders (optional):** pick your gym days and time in Settings, and the phone gets push notifications 30 and 15 minutes before and at gym time, with a fresh tough-love line each time, written by AI, with a built-in list as backup. With "Use my streak and plan" on, they stop once you've logged a workout that day. A "plan tomorrow" reminder comes at 11 PM on nights before gym days.
+- **Gym reminders (optional):** pick your gym days and time in Settings → Notifications, and the phone gets push notifications 30 and 15 minutes before and at gym time, with a fresh tough-love line each time (cheeky jabs about gains included), written by AI, with a built-in list as backup. With "Use my streak and plan" on, they stop once you've logged a workout that day. A "plan tomorrow" reminder comes at 11 PM on nights before gym days.
 - **Coach via the Claude app:** fill in a profile, then "Ask Claude" shares your profile and recent training with the Claude phone app. Paste Claude's reply back to import the routines it suggests. The app itself never calls an AI service.
 - **Backups:**
   - automatic Google Drive backup (optional)
@@ -37,8 +37,8 @@ When a new version is out, the app shows **"A new version of the app is ready"**
 - Everything is stored in the browser's storage (IndexedDB) **on your phone**. There is no account, and nothing is tracked.
 - **Gym reminders** are the one exception: if you turn them on, a small service on Cloudflare stores your gym days and time, time zone and the phone's push address. With "Use my streak and plan" on, it also gets your last workout date, week streak and next routine name. It never gets sets or weights. Turning reminders off deletes the record.
 - Clearing Chrome's data for the site, or uninstalling the app, deletes that storage. To stay safe:
-  - **Google Drive backup** (Coach → ⚙ Settings → *Turn on Google Drive backup*): the app keeps a "Latest" file plus a daily copy for 30 days in a "Workout Tracker backups" folder. It uses the `drive.file` permission, so it can only see the files it creates. On a new phone, or after clearing Chrome, the empty app offers **Restore from Google Drive**.
-  - **Backup file:** Settings → *Download backup* or *Share…*, and *Restore from backup file*.
+  - **Google Drive backup** (Coach → ⚙ Settings → *Backup & restore*): the app keeps one "Latest" file, updated after each change, plus one dated copy per day for 30 days in a "Workout Tracker backups" folder. It uses the `drive.file` permission, so it can only see the files it creates. On a new phone, or after clearing Chrome, the empty app offers **Restore from Google Drive**.
+  - **Backup file:** Settings → *Backup & restore* → *Download*, *Share…* or *Restore from file*.
 - [Privacy policy](https://vsaery.github.io/workout-tracker/privacy.html)
 
 ## Development

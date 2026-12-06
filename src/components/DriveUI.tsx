@@ -94,7 +94,7 @@ export function DriveStatusLine() {
               {busy ? 'Backing up…' : 'Back up now'}
             </button>
           ) : (
-            <button type="button" className="btn-ghost" onClick={() => go('/settings')}>
+            <button type="button" className="btn-ghost" onClick={() => go('/settings/backup')}>
               Back up
             </button>
           ))}

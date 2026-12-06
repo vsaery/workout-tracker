@@ -99,6 +99,25 @@ describe('Drive backup', () => {
     expect(names(drive).filter((x) => x === LATEST_NAME)).toHaveLength(1);
   });
 
+  it('cleans up same-name copies left by racing backups, keeping the newest', async () => {
+    const drive = fakeDrive();
+    const client = new DriveClient('good', drive.fetchFn);
+    const db = freshDb();
+    await addSession(db, '2026-01-01');
+    await backupToDrive(db, client, { today: '2026-01-01' });
+    // What two racing backups leave behind: second copies of the same names.
+    const folder = (await client.findFolder(FOLDER_NAME))!;
+    await client.create(folder, LATEST_NAME, '{}');
+    await client.create(folder, 'workout-backup-2026-01-01.json', '{}');
+    expect(names(drive).filter((x) => x === LATEST_NAME)).toHaveLength(2);
+
+    await addSession(db, '2026-01-02', 'new');
+    await backupToDrive(db, client, { today: '2026-01-02' });
+    expect(names(drive)).toEqual([FOLDER_NAME, 'workout-backup-2026-01-01.json', 'workout-backup-2026-01-02.json', LATEST_NAME].sort());
+    const latest = [...drive.files.values()].find((f) => f.name === LATEST_NAME)!;
+    expect(JSON.parse(latest.content).sessions.map((s: { notes: string }) => s.notes)).toContain('new');
+  });
+
   it('never uploads an empty app over a good backup', async () => {
     const drive = fakeDrive();
     expect(await backupToDrive(freshDb(), new DriveClient('good', drive.fetchFn), { today: '2026-01-01' })).toBe('empty');

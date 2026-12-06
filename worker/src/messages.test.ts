@@ -63,7 +63,7 @@ describe('AI lines', () => {
   it('tells the model the facts and the tone rules', () => {
     const [sys, user] = aiPrompt(full, ['Old line one']);
     expect(sys.content).toMatch(/tough-love/);
-    expect(sys.content).toMatch(/Never comment on body/);
+    expect(sys.content).toMatch(/never mention body weight/);
     expect(user.content).toMatch(/starts in 30 minutes/);
     expect(user.content).toMatch(/Leg day/);
     expect(user.content).toMatch(/4 weeks in a row/);

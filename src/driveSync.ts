@@ -56,6 +56,14 @@ function token(): Promise<string> {
   return t ? Promise.resolve(t) : requestToken();
 }
 
+/** One Drive backup at a time: two racing backups would each create the same file. */
+let queue: Promise<unknown> = Promise.resolve();
+function serial<T>(fn: () => Promise<T>): Promise<T> {
+  const p = queue.then(fn, fn);
+  queue = p.catch(() => {});
+  return p;
+}
+
 async function run<T>(fn: () => Promise<T>): Promise<T | undefined> {
   setStatus({ busy: true, error: null });
   try {
@@ -89,7 +97,7 @@ export function connectDrive(): Promise<ConnectOutcome | undefined> {
       if (backup.sessions.length > (await db.sessions.count())) return { found: { backup, info: backups[0] } };
     }
     await flushAllSaves();
-    return { result: await backupToDrive(db, client, { today: todayKey(), force: true }) };
+    return { result: await serial(() => backupToDrive(db, client, { today: todayKey(), force: true })) };
   });
 }
 
@@ -97,7 +105,8 @@ export function backupNow(): Promise<BackupResult | undefined> {
   const t = token();
   return run(async () => {
     await flushAllSaves();
-    return backupToDrive(db, new DriveClient(await t), { today: todayKey(), force: true });
+    const client = new DriveClient(await t);
+    return serial(() => backupToDrive(db, client, { today: todayKey(), force: true }));
   });
 }
 
@@ -142,7 +151,7 @@ export async function autoBackup(): Promise<void> {
   autoRunning = true;
   try {
     await flushAllSaves();
-    await backupToDrive(db, new DriveClient(t), { today: todayKey() });
+    await serial(() => backupToDrive(db, new DriveClient(t), { today: todayKey() }));
   } catch (e) {
     if (e instanceof DriveAuthError) forgetToken();
   } finally {

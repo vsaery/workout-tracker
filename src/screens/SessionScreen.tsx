@@ -290,7 +290,7 @@ export function SessionScreen({ date }: { date: string }) {
             {lastBackupMs ? 'No backup for 2+ weeks.' : 'Your workouts are only on this phone.'}{' '}
             {drive?.connected ? 'Back up to Google Drive.' : 'Turn on Google Drive backup.'}
           </span>
-          <button type="button" className="link-btn" onClick={() => go('/settings')}>
+          <button type="button" className="link-btn" onClick={() => go('/settings/backup')}>
             Back up
           </button>
         </div>

@@ -1,7 +1,8 @@
 /**
  * Notification text. Fresh lines come from Workers AI; a handwritten pool (dealt like a shuffled
  * deck, so nothing repeats until all are used) steps in when the AI is down or writes something off.
- * Tone: tough love about effort and excuses, never about anyone's body or looks.
+ * Tone: tough love about effort and excuses, with cheeky jabs about gains and the mirror (the user asked
+ * for those). Never cruel, never about weight or health conditions.
  */
 import type { SlotKind } from './schedule';
 
@@ -132,6 +133,21 @@ export const GYM_LINES = [
   'Go build something the couch can’t.',
   'You’ve done harder things than this. Go.',
   'Quiet the voice that says skip. Lift louder.',
+  'Those arms won’t grow from scrolling. Go.',
+  'The mirror is waiting for some actual progress.',
+  'Your T-shirt sleeves deserve a reason to feel tight.',
+  'Biceps aren’t built on the sofa. Shocking, I know.',
+  'Nobody ever got a six-pack from thinking about the gym.',
+  'Your shoulders called. They want to be boulders.',
+  'Chicken legs are a choice. Choose differently today.',
+  'Want the mirror to start complimenting you? Earn it.',
+  'Gains are shy. They only show up for people who show up.',
+  'That chest isn’t going to press itself bigger.',
+  'Summer body? It’s being built or skipped right now.',
+  'Your back won’t get wide from leaning on the couch.',
+  'Look like you lift. Start by actually lifting.',
+  'Muscles don’t grow on excuses. Go feed them some iron.',
+  'Your future pump is waiting. Don’t stand it up.',
 ];
 
 /** At the planned gym time. */
@@ -276,7 +292,8 @@ export function aiPrompt(m: MessageInput, recent: string[]): { role: 'system' | 
       content:
         'You write a single push notification line for a gym reminder app. Voice: a tough-love coach, blunt, witty, a little cheeky, ' +
         'like "I hope you\'re not planning to stay weak today." Push about effort, excuses, discipline and consistency. ' +
-        'Never comment on body shape, weight, looks or health conditions. No hashtags, no emojis, no quotation marks, ' +
+        'Cheeky jabs about gains, muscles, the mirror or how a T-shirt fits are welcome. ' +
+        'Never be cruel, and never mention body weight, fat or health conditions. No hashtags, no emojis, no quotation marks, ' +
         'no greeting, no name. One sentence or two very short ones, under 110 characters. Reply with the line only.',
     },
     {
@@ -286,7 +303,7 @@ export function aiPrompt(m: MessageInput, recent: string[]): { role: 'system' | 
   ];
 }
 
-const BANNED = /\b(fat|fatty|obese|ugly|skinny|loser|stupid|idiot|kill|die|hate|disgusting|pathetic|worthless)\b/i;
+const BANNED = /\b(fat|fatty|obese|ugly|loser|stupid|idiot|kill|die|hate|disgusting|pathetic|worthless)\b/i;
 
 /** Cleans an AI reply into one notification line, or undefined if it isn't usable. */
 export function cleanAiLine(raw: unknown, recent: string[]): string | undefined {

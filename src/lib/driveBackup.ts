@@ -62,14 +62,25 @@ export async function backupToDrive(
 
   const content = JSON.stringify(backup);
   const folder = await folderId(client);
-  const files = await client.list(folder);
+  const files = (await client.list(folder)).sort((a, b) => (b.modifiedTime ?? '').localeCompare(a.modifiedTime ?? ''));
   const daily = `workout-backup-${opts.today}.json`;
   for (const name of [LATEST_NAME, daily]) {
     const existing = files.find((f) => f.name === name);
     if (existing) await client.update(existing.id, content);
     else await client.create(folder, name, content);
   }
-  const older = files
+  // Same-name copies (left by two backups racing, e.g. from two windows): keep the newest of each.
+  const seen = new Set<string>();
+  const kept: DriveFile[] = [];
+  for (const f of files) {
+    if (f.name !== LATEST_NAME && !DATED.test(f.name)) continue;
+    if (seen.has(f.name)) await client.remove(f.id);
+    else {
+      seen.add(f.name);
+      kept.push(f);
+    }
+  }
+  const older = kept
     .filter((f) => DATED.test(f.name) && f.name !== daily)
     .sort((a, b) => b.name.localeCompare(a.name))
     .slice(KEEP_DAILY - 1);

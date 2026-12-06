@@ -11,7 +11,7 @@ import { SessionScreen } from './screens/SessionScreen';
 import { HistoryScreen } from './screens/HistoryScreen';
 import { ExerciseProgressScreen, ProgressScreen } from './screens/ProgressScreen';
 import { RoutineEditScreen, RoutinesScreen } from './screens/RoutinesScreen';
-import { SettingsScreen } from './screens/SettingsScreen';
+import { isSettingsPage, SettingsScreen } from './screens/SettingsScreen';
 
 type Tab = 'today' | 'history' | 'progress' | 'routines' | 'coach';
 
@@ -37,7 +37,7 @@ function resolve(route: string): { tab: Tab; screen: ReactNode } {
       return { tab: 'coach', screen: second === 'import' ? <ImportScreen /> : <CoachScreen /> };
     case 'settings':
       // Settings opens from the gear on the Coach screen.
-      return { tab: 'coach', screen: <SettingsScreen /> };
+      return { tab: 'coach', screen: <SettingsScreen key={second} page={isSettingsPage(second) ? second : undefined} /> };
   }
   const today = todayKey();
   return { tab: 'today', screen: <SessionScreen key={today} date={today} /> };
