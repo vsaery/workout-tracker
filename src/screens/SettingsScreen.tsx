@@ -4,6 +4,8 @@ import { ArrowLeft, Camera, ChevronDown, ChevronRight, Database, Download, Refre
 import { db, getMeta, setMeta } from '../db';
 import { go } from '../hooks';
 import { DriveRows } from '../components/DriveUI';
+import { RemindersRows } from '../components/RemindersUI';
+import { remindersAvailable } from '../reminders';
 import { Segmented } from '../components/inputs';
 import { useDriveState } from '../driveSync';
 import { createBackup, LAST_BACKUP_KEY, parseBackup, restoreBackup } from '../lib/backup';
@@ -215,6 +217,15 @@ export function SettingsScreen() {
           </div>
         </div>
       </article>
+
+      {remindersAvailable() && (
+        <section className="section-block">
+          <h2 className="h2">Reminders</h2>
+          <div className="group">
+            <RemindersRows />
+          </div>
+        </section>
+      )}
 
       <section className="section-block">
         <h2 className="h2">Backup</h2>

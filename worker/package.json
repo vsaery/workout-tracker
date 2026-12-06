@@ -1,0 +1,17 @@
+{
+  "name": "workout-tracker-reminders",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev --test-scheduled",
+    "vapid-keys": "node scripts/vapid-keys.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.171.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261201.1": true
+  }
+}

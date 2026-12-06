@@ -1,0 +1,21 @@
+{
+  // Workout Tracker reminders (Cloudflare Worker). Deploy: see "Reminders" in CLAUDE.md.
+  "name": "workout-tracker-reminders",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "kv_namespaces": [
+    // Filled in by `wrangler kv namespace create REMINDERS` during setup.
+    { "binding": "REMINDERS", "id": "b0a9266e9a154ebbba169f9e54596b4d" }
+  ],
+  "ai": { "binding": "AI" },
+  "vars": {
+    "ALLOWED_ORIGINS": "https://vsaery.github.io,http://localhost:5173",
+    "VAPID_SUBJECT": "https://vsaery.github.io/workout-tracker/",
+    // Public half of the VAPID key pair (the private half is a secret: VAPID_PRIVATE_KEY).
+    "VAPID_PUBLIC_KEY": "BMVY_jOOthuIQSa8PmTbbVVa6YsboNE_vKhOcrydqZV68g5Kbsd0y6OINkBCf9yr7-y9rN2e66rEzpGHv-PHccc",
+    // A small, fast text model on the free Workers AI allowance; checked at deploy time.
+    "AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+  },
+  "observability": { "enabled": true }
+}

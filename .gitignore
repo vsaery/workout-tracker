@@ -4,3 +4,8 @@ dev-dist
 *.local
 .DS_Store
 .claude/settings.local.json
+
+# Cloudflare worker (reminders)
+worker/node_modules
+worker/.wrangler
+worker/.dev.vars

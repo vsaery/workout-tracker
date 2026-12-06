@@ -1594,3 +1594,36 @@ textarea:focus {
   /* The name box is narrow next to the weight chip; let the list be wider than it. */
   min-width: min(290px, calc(100vw - 48px));
 }
+
+/* Reminders (Settings) */
+.reminder-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.day-picker {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+
+.day-picker button {
+  height: 44px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.day-picker button.on {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.time-input {
+  font-family: var(--mono);
+  font-size: 18px;
+  max-width: 180px;
+}

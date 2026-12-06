@@ -36,6 +36,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        // Reminder notifications: push + notification click handlers (public/push-sw.js).
+        importScripts: ['push-sw.js'],
       },
     }),
   ],

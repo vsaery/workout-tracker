@@ -6,6 +6,7 @@ import { isDateKey, todayKey } from './lib/dates';
 import { CoachScreen, ImportScreen } from './screens/CoachScreen';
 import { UpdateBanner } from './components/UpdateBanner';
 import { DriveAutoBackup } from './components/DriveUI';
+import { ReminderSync } from './components/RemindersUI';
 import { SessionScreen } from './screens/SessionScreen';
 import { HistoryScreen } from './screens/HistoryScreen';
 import { ExerciseProgressScreen, ProgressScreen } from './screens/ProgressScreen';
@@ -82,6 +83,7 @@ function ActiveApp() {
     <div className="app">
       <UpdateBanner />
       <DriveAutoBackup />
+      <ReminderSync />
       <main>{screen}</main>
       <nav className="nav" aria-label="Main">
         {TABS.map((t) => (

@@ -14,11 +14,11 @@
   </head>
   <body>
     <h1>Workout Tracker: privacy policy</h1>
-    <p>Last updated: 5 December 2026</p>
+    <p>Last updated: 7 December 2026</p>
 
     <p>
-      Workout Tracker is a personal workout log that runs in your browser. It has no server and no accounts, and it
-      collects no analytics.
+      Workout Tracker is a personal workout log that runs in your browser. It has no accounts and collects no
+      analytics. Your workouts never leave your device unless you turn on one of the optional features below.
     </p>
 
     <h2>Data on your device</h2>
@@ -44,6 +44,30 @@
       You can turn the backup off in Settings at any time, and remove the app's access in your
       <a href="https://myaccount.google.com/connections">Google account settings</a>. The backup files stay in your
       Drive until you delete them.
+    </p>
+
+    <h2>Gym reminders (optional)</h2>
+    <p>
+      If you turn on gym reminders, the app sends a small helper service the developer runs on Cloudflare Workers what it
+      needs to send them: your gym days and time, your time zone, whether you want the evening “plan tomorrow” reminder,
+      and your browser's push address (a random link your browser creates for notifications from this app). It gets a
+      random ID and key, so only your device can change or remove the record.
+    </p>
+    <p>
+      If you also turn on “Use my streak and plan”, the app shares three facts so reminders can mention them: the date
+      of your last workout, your streak in weeks and the name of your next routine. It never shares sets, weights, your
+      profile or notes.
+    </p>
+    <p>
+      Reminder texts are written for each send by an AI model running on Cloudflare (Workers AI), given those facts if you
+      shared them; otherwise they come from a built-in list. The service keeps your last 15 reminder texts to avoid
+      repeats. Notifications are encrypted so that only your browser can read them, and are delivered through your
+      browser's push service (Google's, for Chrome on Android). Cloudflare may keep short-lived technical logs of
+      requests.
+    </p>
+    <p>
+      Turning reminders off in Settings deletes your record from the service. A record whose push address stops working
+      is deleted automatically.
     </p>
 
     <h2>Sharing with the Claude app</h2>

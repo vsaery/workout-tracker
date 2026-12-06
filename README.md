@@ -2,7 +2,7 @@
 
 # Workout Tracker
 
-A minimal workout log for the gym, built to be used one-handed on an Android phone. It installs as an app from the browser (a PWA), works offline, and keeps all data on the phone, with optional backup to your own Google Drive.
+A minimal workout log for the gym, built to be used one-handed on an Android phone. It installs as an app from the browser (a PWA), works offline, and keeps all data on the phone, with optional backup to your own Google Drive and optional gym reminders.
 
 **Open it:** https://vsaery.github.io/workout-tracker/
 
@@ -16,6 +16,7 @@ A minimal workout log for the gym, built to be used one-handed on an Android pho
 - **Reuse:** start a day from a saved routine or a past workout, and pick exercise names from an autocomplete list.
 - **History:** a calendar of past sessions; tap a day to view or edit it.
 - **Progress & PRs:** per-exercise charts of top set, estimated 1RM and volume, with personal-record badges.
+- **Gym reminders (optional):** pick your gym days and time in Settings, and the phone gets push notifications 30 and 15 minutes before and at gym time, with a fresh tough-love line each time, written by AI, with a built-in list as backup. With "Use my streak and plan" on, they stop once you've logged a workout that day. A "plan tomorrow" reminder comes at 11 PM on nights before gym days.
 - **Coach via the Claude app:** fill in a profile, then "Ask Claude" shares your profile and recent training with the Claude phone app. Paste Claude's reply back to import the routines it suggests. The app itself never calls an AI service.
 - **Backups:**
   - automatic Google Drive backup (optional)
@@ -33,7 +34,8 @@ When a new version is out, the app shows **"A new version of the app is ready"**
 
 ## Your data
 
-- Everything is stored in the browser's storage (IndexedDB) **on your phone**. There is no server and no account, and nothing is tracked.
+- Everything is stored in the browser's storage (IndexedDB) **on your phone**. There is no account, and nothing is tracked.
+- **Gym reminders** are the one exception: if you turn them on, a small service on Cloudflare stores your gym days and time, time zone and the phone's push address. With "Use my streak and plan" on, it also gets your last workout date, week streak and next routine name. It never gets sets or weights. Turning reminders off deletes the record.
 - Clearing Chrome's data for the site, or uninstalling the app, deletes that storage. To stay safe:
   - **Google Drive backup** (Coach → ⚙ Settings → *Turn on Google Drive backup*): the app keeps a "Latest" file plus a daily copy for 30 days in a "Workout Tracker backups" folder. It uses the `drive.file` permission, so it can only see the files it creates. On a new phone, or after clearing Chrome, the empty app offers **Restore from Google Drive**.
   - **Backup file:** Settings → *Download backup* or *Share…*, and *Restore from backup file*.
@@ -55,14 +57,31 @@ Built with React, TypeScript and Vite; Dexie (IndexedDB); vite-plugin-pwa; and h
 
 ```
 src/
-  lib/         pure logic + tests: calculations, dates, backup, snapshots, coach prompt, Google Drive
-  components/  inputs, exercise cards, session editor, chart, update banner, Drive UI
+  lib/         pure logic + tests: calculations, dates, backup, snapshots, coach prompt, Google Drive, reminders
+  components/  inputs, exercise cards, session editor, chart, update banner, Drive and reminder UI
   screens/     Today/day, History, Progress, Routines, Coach, Settings
   db.ts        database schema (versioned; add migrations, never break old data)
-public/        icons, privacy policy
+public/        icons, privacy policy, push notification handler (push-sw.js)
+worker/        reminder service (Cloudflare Worker): schedule, Web Push, AI-written lines + tests
 ```
 
 Google Drive backup needs an OAuth **Web** client ID in `src/config.ts`. Its authorized JavaScript origins must include the site's origin and `http://localhost:5173`. With an empty ID, the feature is hidden.
+
+### Reminder service
+
+Phones can't schedule notifications by themselves, so a Cloudflare Worker in `worker/` sends them via Web Push. It runs every 5 minutes, stores records in Workers KV, and writes reminder lines with Workers AI (free tier). The push encryption and signing are written with the built-in Web Crypto API, without extra libraries. Setting it up on a new Cloudflare account:
+
+```sh
+cd worker
+npm install
+npx wrangler login
+npx wrangler kv namespace create REMINDERS   # put the id in wrangler.jsonc
+npm run vapid-keys                           # public key → wrangler.jsonc and src/config.ts
+npx wrangler secret put VAPID_PRIVATE_KEY    # paste the private key; never commit it
+npx wrangler deploy                          # then put the workers.dev URL in src/config.ts
+```
+
+The worker deploys separately from the app (`npx wrangler deploy` again after changing `worker/`). With `REMINDERS_API_URL` empty in `src/config.ts`, reminders are hidden.
 
 ## Releasing
 
