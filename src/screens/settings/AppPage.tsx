@@ -1,6 +1,8 @@
 import { useState } from 'react';
-import { RefreshCw, Ruler, Smartphone, SunMoon } from 'lucide-react';
+import { RefreshCw, Ruler, Smartphone, Sparkles, SunMoon } from 'lucide-react';
 import { Segmented } from '../../components/inputs';
+import { WhatsNewSheet } from '../../components/WhatsNew';
+import { releasesUpTo } from '../../lib/whatsNew';
 import { getThemePref, setThemePref, type ThemePref } from '../../lib/theme';
 import { Header, Item, PAGES } from './common';
 
@@ -10,6 +12,7 @@ export function AppPage() {
   const [theme, setTheme] = useState<ThemePref>(getThemePref);
   const [updateStatus, setUpdateStatus] = useState<string | null>(null);
   const [openInstall, setOpenInstall] = useState(false);
+  const [showNotes, setShowNotes] = useState(false);
 
   const checkForUpdate = async () => {
     const reg = await navigator.serviceWorker?.getRegistration();
@@ -63,6 +66,7 @@ export function AppPage() {
           onClick={checkForUpdate}
           end={updateStatus ? <span className={'status' + (updateStatus === 'Up to date' ? ' ok' : '')}>{updateStatus}</span> : undefined}
         />
+        <Item icon={<Sparkles size={20} />} title="What’s new" sub="Recent changes to the app" onClick={() => setShowNotes(true)} />
         <Item icon={<Smartphone size={20} />} title="Install on your phone" onClick={() => setOpenInstall(!openInstall)} expanded={openInstall} />
         {openInstall && (
           <div className="gi-body">
@@ -73,6 +77,7 @@ export function AppPage() {
           </div>
         )}
       </div>
+      {showNotes && <WhatsNewSheet releases={releasesUpTo(__APP_VERSION__)} onClose={() => setShowNotes(false)} />}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Activity, ArrowRight, BookmarkPlus, ChevronLeft, ChevronRight, Copy, Dumbbell, Ellipsis, Footprints, Play, Repeat2 } from 'lucide-react';
+import { Activity, ArrowRight, BookmarkPlus, CalendarClock, ChevronLeft, ChevronRight, Copy, Dumbbell, Ellipsis, Footprints, Play, Repeat2 } from 'lucide-react';
 import { db, getMeta } from '../db';
 import { go, useAutosave, useLibrary, useSessions, useTemplates } from '../hooks';
 import { LAST_BACKUP_KEY } from '../lib/backup';
@@ -19,6 +19,14 @@ import type { Session, SessionBody, Template } from '../types';
 const weekdayDate = (date: string) => parseDateKey(date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 const count = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
+/** "Today", "Tomorrow" or "Yesterday" for days next to today, else nothing. */
+function relativeDay(date: string, today: string): string | undefined {
+  if (date === today) return 'Today';
+  if (date === addDays(today, 1)) return 'Tomorrow';
+  if (date === addDays(today, -1)) return 'Yesterday';
+  return undefined;
+}
+
 function StartPanel({
   sessions,
   templates,
@@ -30,14 +38,17 @@ function StartPanel({
   date: string;
   onStart: (b: SessionBody) => void;
 }) {
-  const lastDone = useMemo(() => routineLastDone(sessions, templates), [sessions, templates]);
-  const next = useMemo(() => nextRoutine(sessions, templates, lastDone), [sessions, templates, lastDone]);
+  // The rotation as of this day: what was done (or planned) before it.
+  const before = useMemo(() => sessions.filter((s) => s.date < date), [sessions, date]);
+  const lastDone = useMemo(() => routineLastDone(before, templates), [before, templates]);
+  const next = useMemo(() => nextRoutine(before, templates, lastDone), [before, templates, lastDone]);
   const nextNames = next ? exerciseNames(next.body) : [];
   const lastLabel = (t: Template) => {
     const d = lastDone.get(t.name);
     return d ? formatDateShort(d) : undefined;
   };
-  const past = sessions.filter((s) => s.date !== date).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
+  const today = todayKey();
+  const past = sessions.filter((s) => s.date !== date && s.date <= today).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
   const others = templates.filter((t) => t !== next);
   const startRoutine = (t: Template) => onStart({ ...cloneBody(t.body, { keepNotes: true }), routine: t.name });
   const scratch = (s: SectionId) => {
@@ -50,6 +61,12 @@ function StartPanel({
 
   return (
     <>
+      {date > today && (
+        <p className="plan-note">
+          <CalendarClock size={16} /> Planning ahead: set this day up now, then tick sets off on the day.
+        </p>
+      )}
+
       {next && (
         <article className="card up-next">
           <div className="row">
@@ -253,22 +270,25 @@ export function SessionScreen({ date }: { date: string }) {
             <ChevronLeft size={22} />
           </button>
           <div className="title">
-            <span className="eyebrow">{isToday ? `Today · ${weekdayDate(date)}` : weekdayDate(date)}</span>
+            <span className="eyebrow">{isToday ? `Today · ${weekdayDate(date)}` : (relativeDay(date, today) ?? weekdayDate(date))}</span>
             <span className="h1">{body?.routine || (isToday ? 'Today' : formatDateShort(date))}</span>
           </div>
-          {date < today && (
-            <button
-              type="button"
-              className="icon-btn plain"
-              aria-label="Next day"
-              onClick={() => {
-                const next = addDays(date, 1);
-                go(next === today ? '/' : '/day/' + next);
-              }}
-            >
-              <ChevronRight size={22} />
+          {!isToday && (
+            <button type="button" className="today-btn" onClick={() => go('/')}>
+              Today
             </button>
           )}
+          <button
+            type="button"
+            className="icon-btn plain"
+            aria-label="Next day"
+            onClick={() => {
+              const next = addDays(date, 1);
+              go(next === today ? '/' : '/day/' + next);
+            }}
+          >
+            <ChevronRight size={22} />
+          </button>
           {body && !empty && (
             <div className="item-menu">
               <button type="button" className="icon-btn" aria-label="Day options" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
@@ -279,11 +299,6 @@ export function SessionScreen({ date }: { date: string }) {
                   <button type="button" role="menuitem" onClick={openSave}>
                     Save as routine
                   </button>
-                  {!isToday && (
-                    <button type="button" role="menuitem" onClick={() => go('/')}>
-                      Back to today
-                    </button>
-                  )}
                   <button type="button" role="menuitem" className="danger" onClick={deleteDay}>
                     Delete this day
                   </button>

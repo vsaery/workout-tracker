@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useData } from './data';
 import { buildLibrary, type LibraryItem } from './lib/calc';
 import { SEED_EXERCISES } from './lib/seed';
+import { todayKey } from './lib/dates';
+import { loggedBy } from './lib/insights';
 import type { Session, Template } from './types';
 
 export function useHashRoute(): string {
@@ -25,6 +27,13 @@ export function go(path: string) {
 /** All sessions, live (shared app-wide by DataProvider). */
 export function useSessions(): Session[] | undefined {
   return useData().sessions;
+}
+
+/** Sessions up to today, leaving out days planned ahead: for progress, PRs and the rotation. */
+export function useLoggedSessions(): Session[] | undefined {
+  const sessions = useData().sessions;
+  const today = todayKey();
+  return useMemo(() => sessions && loggedBy(sessions, today), [sessions, today]);
 }
 
 /** All routines sorted by name, live (shared app-wide by DataProvider). */

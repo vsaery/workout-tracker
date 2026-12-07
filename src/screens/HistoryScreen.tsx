@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { go, useSessions, useTemplates } from '../hooks';
 import { formatDateShort, parseDateKey, toDateKey, todayKey } from '../lib/dates';
-import { filledSetCount, prCountByDate, prTimeline, routineOf, weekStats } from '../lib/insights';
+import { filledSetCount, loggedBy, prCountByDate, prTimeline, routineOf, weekStats } from '../lib/insights';
 
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const count = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -15,7 +15,9 @@ export function HistoryScreen() {
   const today = todayKey();
 
   const byDate = useMemo(() => new Map((sessions ?? []).map((s) => [s.date, s])), [sessions]);
-  const prs = useMemo(() => prCountByDate(prTimeline(sessions ?? [])), [sessions]);
+  // Days planned ahead show on the calendar but don't count as logged or as PRs.
+  const logged = useMemo(() => loggedBy(sessions ?? [], today), [sessions, today]);
+  const prs = useMemo(() => prCountByDate(prTimeline(logged)), [logged]);
   const stats = useMemo(() => weekStats(sessions ?? [], today), [sessions, today]);
 
   const first = new Date(month.y, month.m, 1);
@@ -31,7 +33,7 @@ export function HistoryScreen() {
     const n = new Date(month.y, month.m + d, 1);
     setMonth({ y: n.getFullYear(), m: n.getMonth() });
   };
-  const isCurrentMonth = month.y === now.getFullYear() && month.m === now.getMonth();
+  const futureMonth = month.y * 12 + month.m > now.getFullYear() * 12 + now.getMonth();
   const open = (date: string) => go(date === today ? '/' : '/day/' + date);
 
   return (
@@ -39,7 +41,7 @@ export function HistoryScreen() {
       <header className="top">
         <div className="top-row">
           <div className="title">
-            <span className="eyebrow">{sessions ? `${count(sessions.length, 'workout')} logged` : ' '}</span>
+            <span className="eyebrow">{sessions ? `${count(logged.length, 'workout')} logged` : ' '}</span>
             <span className="h1">History</span>
           </div>
         </div>
@@ -66,7 +68,7 @@ export function HistoryScreen() {
             <ChevronLeft size={20} />
           </button>
           <b className="grow center">{first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</b>
-          <button type="button" className="icon-btn plain" aria-label="Next month" disabled={isCurrentMonth} onClick={() => shift(1)}>
+          <button type="button" className="icon-btn plain" aria-label="Next month" onClick={() => shift(1)}>
             <ChevronRight size={20} />
           </button>
         </div>
@@ -81,9 +83,8 @@ export function HistoryScreen() {
               <button
                 key={key}
                 type="button"
-                disabled={key > today}
-                className={'d' + (byDate.has(key) ? ' has' : '') + (prs.has(key) ? ' pr' : '') + (key === today ? ' today' : '')}
-                aria-label={formatDateShort(key) + (byDate.has(key) ? ', workout logged' : '') + (prs.has(key) ? ', PR' : '')}
+                className={'d' + (byDate.has(key) ? (key > today ? ' planned' : ' has') : key > today ? ' future' : '') + (prs.has(key) ? ' pr' : '') + (key === today ? ' today' : '')}
+                aria-label={formatDateShort(key) + (byDate.has(key) ? (key > today ? ', planned' : ', workout logged') : '') + (prs.has(key) ? ', PR' : '')}
                 onClick={() => open(key)}
               >
                 {Number(key.slice(8))}
@@ -109,6 +110,7 @@ export function HistoryScreen() {
                   <span className="grow">
                     <span className="row" style={{ gap: 8 }}>
                       <span className="li-title">{parseDateKey(s.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</span>
+                      {s.date > today && <span className="chip">Planned</span>}
                       {routine && <span className="chip accent">{routine}</span>}
                       {pr && <span className="chip pr">{pr} PR</span>}
                     </span>
@@ -125,7 +127,7 @@ export function HistoryScreen() {
           </div>
         </section>
       ) : (
-        sessions && <div className="empty">No workouts this month. Tap a day to log one.</div>
+        sessions && <div className="empty">{futureMonth ? 'Nothing planned this month. Tap a day to plan one.' : 'No workouts this month. Tap a day to log one.'}</div>
       )}
     </div>
   );

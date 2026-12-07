@@ -7,6 +7,7 @@ import { isDateKey, todayKey } from './lib/dates';
 import { CoachScreen } from './screens/CoachScreen';
 import { ImportScreen } from './screens/ImportScreen';
 import { UpdateBanner } from './components/UpdateBanner';
+import { WhatsNewOnUpdate } from './components/WhatsNew';
 import { DriveAutoBackup } from './components/DriveUI';
 import { ReminderSync } from './components/RemindersUI';
 import { SessionScreen } from './screens/SessionScreen';
@@ -23,7 +24,8 @@ function resolve(route: string): { tab: Tab; screen: ReactNode } {
   switch (first) {
     case 'day':
       if (isDateKey(second) && second !== todayKey()) {
-        return { tab: 'history', screen: <SessionScreen key={second} date={second} /> };
+        // Past days belong to History; planned (future) days to Today.
+        return { tab: second < todayKey() ? 'history' : 'today', screen: <SessionScreen key={second} date={second} /> };
       }
       break;
     case 'history':
@@ -88,6 +90,7 @@ function ActiveApp() {
         <UpdateBanner />
         <DriveAutoBackup />
         <ReminderSync />
+        <WhatsNewOnUpdate />
         <main>{screen}</main>
         <nav className="nav" aria-label="Main">
           {TABS.map((t) => (

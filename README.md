@@ -15,7 +15,8 @@ A minimal workout log for the gym, built to be used one-handed on an Android pho
 - **Fast entry:** numeric keypad, "Add set" copies the previous set, last session's values show as placeholders, and "Use last" copies them.
 - **Drop sets:** "Drop set" adds lighter steps to the set you're on (8×15 → 4×10 → 2×7.5). It stays one set, the drops count toward volume, and PRs use the main part.
 - **Reuse:** start a day from a saved routine or a past workout, and pick exercise names from an autocomplete list.
-- **History:** a calendar of past sessions; tap a day to view or edit it.
+- **Plan ahead:** the › arrow goes past today, so you can set up tomorrow (or any day) in advance. A **Today** button brings you back. Planned days show outlined in History and count toward progress only once their day comes.
+- **History:** a calendar of your sessions; tap a day to view or edit it, or a future day to plan it.
 - **Progress & PRs:** per-exercise charts of top set, estimated 1RM and volume, with personal-record badges.
 - **Gym reminders (optional):** pick your gym days and time in Settings → Notifications, and the phone gets push notifications 30 and 15 minutes before and at gym time, with a fresh tough-love line each time (cheeky jabs about gains included), written by AI, with a built-in list as backup. Each reminder is its own notification. With "Use my streak and plan" on, they stop once you've logged a workout that day. A "plan tomorrow" reminder comes at 11 PM on nights before gym days. **Recent reminders** on the same page lists the last 30 and what happened to each (sent, refused, skipped or missed).
 - **Coach via the Claude app:** fill in a profile, then "Ask Claude" shares your profile and recent training with the Claude phone app. Paste Claude's reply back to import the routines it suggests. The app itself never calls an AI service.
@@ -33,7 +34,7 @@ A minimal workout log for the gym, built to be used one-handed on an Android pho
 2. Tap ⋮ → **Install app** (or **Add to Home screen**).
 3. Open it from the home screen. It runs full-screen and works without a connection.
 
-When a new version is out, the app shows **"A new version of the app is ready"**. Tap **Update**. Your data is kept: the app saves a snapshot first.
+When a new version is out, the app shows **"A new version of the app is ready"**. Tap **Update**. Your data is kept: the app saves a snapshot first. After the update, a short **What's new** note lists the changes (also in Settings → App).
 
 ## Your data
 
@@ -93,8 +94,9 @@ How it schedules: every 5 minutes it works out, in each phone's own time zone, w
 Every push to `main` runs the tests and the build in GitHub Actions and, if both pass, publishes to GitHub Pages.
 
 1. Bump `version` in `package.json` (and the two matching lines in `package-lock.json`).
-2. Commit and push to `main`.
-3. Installed apps show the Update banner within about an hour, or when reopened.
+2. Add a few short release notes for that version at the top of `RELEASES` in `src/lib/whatsNew.ts`. They show in the What's new note after the update; the tests fail without them.
+3. Commit and push to `main`.
+4. Installed apps show the Update banner within about an hour, or when reopened.
 
 Changes in `worker/` are not part of this: deploy them with `npx wrangler deploy` from `worker/`. Keep the service's API backward compatible, because phones run whatever app version they last updated to.
 

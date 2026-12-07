@@ -33,12 +33,13 @@ Per exercise:
 An optional free-text note per session.
 
 ## Features (v1)
-1. **Today / log screen**: the three sections above, collapsible; add/remove/reorder items.
+1. **Today / log screen**: the three sections above, collapsible; add/remove/reorder items. ‹ › move a day at a time, into the past and the future (planning ahead; future days open under the Today tab, past ones under History); a **Today** button shows on any other day. The small line above the title says Today / Tomorrow / Yesterday or the weekday date (one line).
+   - **Planned days** (date after today): set up now, ticked on the day. They show outlined on the History calendar with a "Planned" chip, and are left out of logged counts, progress, PRs and the routines' "last done" (`loggedBy` in `insights.ts`, `useLoggedSessions` in `hooks.ts`). The start panel's rotation uses the days before the one shown.
 2. **Reuse past workouts**:
    - Start today from a previous session or a saved routine/template (e.g. "Push day").
    - Show "last time" values next to each exercise.
    - Exercise library with autocomplete, built from names already used (plus a small starter list). Each exercise remembers its section, weight mode and reps-vs-time type.
-3. **History calendar**: calendar/list of past sessions; tap a day to view or edit it.
+3. **History calendar**: calendar/list of sessions; tap a day to view or edit it, or a future day to plan it.
 4. **Progress & PRs**: per-exercise charts (top set weight, estimated 1RM, total volume over time) and personal-record badges when a set beats the previous best.
 5. **Backup / restore**: export all data (sessions, routines, profile) to a JSON file and import it back (Settings, opened from the gear on the Coach screen). Settings is a menu (`#/settings`) with sub-pages `#/settings/notifications`, `/backup` (Drive + backup file), `/app` (theme, units, updates, install) and `/data` (keep my data, snapshots, delete all); each menu row says what is set. Backup prompts elsewhere link straight to `/settings/backup`. Remind the user to back up periodically.
 6. **Coach (via the Claude phone app, no API)**: the app never calls Claude itself.
@@ -104,7 +105,7 @@ Hosted on **GitHub Pages**: live at https://vsaery.github.io/workout-tracker/ (r
 
 **Workout data lives only in the phone's IndexedDB, tied to the site's address.** Rules for every change:
 1. **Never change the address.** Don't rename the GitHub repo or the GitHub account, and don't move hosts: the installed app and its data are bound to that origin and path. If a move is ever unavoidable, the user must export a backup file first and restore it on the new address.
-2. **Release process:** bump `version` in `package.json` (semver), commit, push to `main`. The phone downloads the new version in the background and shows an "Update ready" banner (`src/components/UpdateBanner.tsx`, `registerType: 'prompt'`). Tapping Update writes pending saves (`flushAllSaves`), takes a `before-update` snapshot (in the *old* version, so it uses the old schema), then reloads.
+2. **Release process:** bump `version` in `package.json` (semver) and the two lines in `package-lock.json`, **add the release notes** (newest first, a few short user-facing pointers) to `RELEASES` in `src/lib/whatsNew.ts` (a test fails without them), commit, push to `main`. The phone downloads the new version in the background and shows an "Update ready" banner (`src/components/UpdateBanner.tsx`, `registerType: 'prompt'`). Tapping Update writes pending saves (`flushAllSaves`), takes a `before-update` snapshot (in the *old* version, so it uses the old schema), then reloads. The new version then shows **What's new** (`WhatsNewOnUpdate` in `src/components/WhatsNew.tsx`): the notes of every release since the version last seen on this device (localStorage `whatsNewSeen`, at most 3), once; nothing on a fresh install; a phone with data but no record (updated from before v1.6.0) sees the current release. Settings → App → What's new lists all releases up to the current one.
 3. **Schema changes:** adding optional fields needs no migration (Dexie only cares about indexes). Changing indexes or the shape of existing data needs a new `this.version(n).stores(...).upgrade(tx => ...)` in `src/db.ts`. Keep every old version block. Never drop or rename fields without migrating them. Add a test that writes data at the old version and opens it with the new one (fake-indexeddb).
 4. **Old backups must still restore:** backup files and snapshots from any earlier version must import into the new one. When stored shapes change, bump `BACKUP_VERSION` and convert old shapes in `parseBackup`.
 5. **Snapshots** (`src/lib/snapshots.ts`, a separate DB `workout-tracker-snapshots`): daily plus before each update, newest 10, restorable from Settings. Never make a breaking change to that DB's schema.

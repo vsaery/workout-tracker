@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeft, Search, Trophy } from 'lucide-react';
-import { go, useSessions } from '../hooks';
+import { go, useLoggedSessions } from '../hooks';
 import { addToBests, bestsOf, entryStats, exerciseHistory, formatDuration, formatKg, isSetFilled, normalizeName, prSets, setSummary, strengthEntries, type Bests, type HistoryPoint } from '../lib/calc';
 import { addDays, formatDateShort, todayKey } from '../lib/dates';
 import { avgRpe, prTimeline } from '../lib/insights';
@@ -45,7 +45,7 @@ function bestText(r: ExerciseRow): string {
 const count = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 export function ProgressScreen() {
-  const sessions = useSessions();
+  const sessions = useLoggedSessions();
   const [q, setQ] = useState('');
   const today = todayKey();
   const rows = useMemo(() => (sessions ? exerciseRows(sessions) : []), [sessions]);
@@ -132,7 +132,7 @@ export function ProgressScreen() {
 type Metric = 'top' | 'e1rm' | 'volume' | 'reps' | 'time';
 
 export function ExerciseProgressScreen({ exerciseKey }: { exerciseKey: string }) {
-  const sessions = useSessions();
+  const sessions = useLoggedSessions();
   const history = useMemo(() => (sessions ? exerciseHistory(sessions, exerciseKey) : []), [sessions, exerciseKey]);
   const weighted = history.some((p) => entryStats(p.entry).topWeight);
   const timed = !weighted && history.some((p) => p.entry.measure === 'time');

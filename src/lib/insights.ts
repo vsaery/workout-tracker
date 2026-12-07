@@ -52,6 +52,9 @@ export function bodyProgress(b: SessionBody): { warmup: Progress; workout: Progr
   };
 }
 
+/** Days up to and including `date`: what was actually logged, leaving out days planned ahead. */
+export const loggedBy = (sessions: Session[], date: string) => sessions.filter((s) => s.date <= date);
+
 // ---------- routines ----------
 
 const exerciseKeys = (b: SessionBody) =>

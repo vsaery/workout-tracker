@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Pencil, Play, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { db } from '../db';
-import { go, useAutosave, useLibrary, useSessions, useTemplates } from '../hooks';
+import { go, useAutosave, useLibrary, useLoggedSessions, useSessions, useTemplates } from '../hooks';
 import { cloneBody, emptyBody, isBodyEmpty } from '../lib/calc';
 import { formatDateShort, todayKey } from '../lib/dates';
 import { exerciseNames, nextRoutine, routineLastDone } from '../lib/insights';
@@ -23,7 +23,7 @@ const count = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 export function RoutinesScreen() {
   const templates = useTemplates();
-  const sessions = useSessions();
+  const sessions = useLoggedSessions();
   const next = useMemo(() => nextRoutine(sessions ?? [], templates ?? []), [sessions, templates]);
   const lastDone = useMemo(() => routineLastDone(sessions ?? [], templates ?? []), [sessions, templates]);
   const ordered = [...(templates ?? [])].sort((a, b) => (a === next ? -1 : b === next ? 1 : a.name.localeCompare(b.name)));
