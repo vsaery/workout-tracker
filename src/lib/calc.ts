@@ -1,4 +1,5 @@
 import type {
+  DropEntry,
   Measure,
   SectionKey,
   Session,
@@ -58,12 +59,29 @@ export function setSummary(entry: StrengthEntry): string {
       const t = formatDuration(s.durationSec);
       return s.weightKg !== undefined ? `${t} @ ${formatKg(s.weightKg)}` : t;
     }
-    const reps = s.reps ?? 0;
-    return s.weightKg !== undefined ? `${reps}×${formatKg(s.weightKg)}` : `${reps}`;
+    const one = (reps: number | undefined, kg: number | undefined) => (kg !== undefined ? `${reps ?? 0}×${formatKg(kg)}` : `${reps ?? 0}`);
+    return [one(s.reps, s.weightKg), ...filledDrops(s).map((d) => one(d.reps, d.weightKg))].join(' → ');
   });
   const hasWeight = done.some((s) => s.weightKg !== undefined);
   const unit = hasWeight ? (entry.weightMode === 'perSide' ? ' kg/side' : ' kg') : entry.measure === 'reps' ? ' reps' : '';
   return parts.join(', ') + unit;
+}
+
+/** A set's drops that hold a value (reps measure only). */
+export function filledDrops(s: SetEntry): DropEntry[] {
+  return (s.drops ?? []).filter((d) => d.reps !== undefined || d.weightKg !== undefined);
+}
+
+/**
+ * A suggested next drop weight: about 25% lighter, rounded down to plates (2.5 kg total, 1.25 kg per
+ * side); undefined without a starting weight.
+ */
+export function dropWeight(kg: number | undefined, perSide: boolean): number | undefined {
+  if (kg === undefined || kg <= 0) return undefined;
+  const step = perSide ? 1.25 : 2.5;
+  let next = Math.floor((kg * 0.75) / step + 1e-9) * step;
+  if (next >= kg) next = kg - step;
+  return Math.max(0, Math.round(next * 100) / 100);
 }
 
 export function isSetFilled(s: SetEntry): boolean {
@@ -105,7 +123,7 @@ export function cloneBody(b: SessionBody, opts: { keepNotes?: boolean } = {}): S
     ...e,
     id: newId(),
     rpe: undefined,
-    sets: e.sets.map((s) => ({ ...s, id: newId(), done: false })),
+    sets: e.sets.map((s) => ({ ...s, id: newId(), done: false, ...(s.drops ? { drops: s.drops.map((d) => ({ ...d, id: newId() })) } : {}) })),
   });
   return {
     warmup: {
@@ -270,6 +288,13 @@ export function entryStats(entry: StrengthEntry): EntryStats {
       if (reps > 0) {
         st.volume += w * reps;
         st.bestE1rm = Math.max(st.bestE1rm ?? 0, e1rm(w, reps));
+      }
+    }
+    if (entry.measure === 'reps') {
+      for (const d of filledDrops(s)) {
+        st.totalReps += d.reps ?? 0;
+        const dw = totalWeight(entry, d);
+        if (dw !== undefined && dw > 0 && d.reps) st.volume += dw * d.reps;
       }
     }
   }

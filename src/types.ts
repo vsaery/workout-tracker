@@ -38,6 +38,19 @@ export interface SetEntry {
    * (see setIsDone). New sets always carry an explicit boolean.
    */
   done?: boolean;
+  /**
+   * Drop set (v1.5): the same set carried on at lower weights, e.g. 8×15 → 4×10 → 2×7.5. Optional, no
+   * migration. Counts toward volume and total reps; PRs, top weight and 1RM use the main part only.
+   * Reps measure only. Done together with the set.
+   */
+  drops?: DropEntry[];
+}
+
+/** One step of a drop set: reps at a lower weight (same weight mode as the exercise). */
+export interface DropEntry {
+  id: string;
+  reps?: number;
+  weightKg?: number;
 }
 
 /** A strength or core exercise with individually logged sets. */

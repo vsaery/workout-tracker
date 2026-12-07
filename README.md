@@ -13,6 +13,7 @@ A minimal workout log for the gym, built to be used one-handed on an Android pho
   - **Workout:** exercises with each set logged on its own (reps × kg), weight per side or total (the total is calculated, including bar weight), and difficulty as RPE 1–10.
   - **Core / Abs / Cool down:** core exercises by reps or time (for planks and other holds), then cool-down cardio.
 - **Fast entry:** numeric keypad, "Add set" copies the previous set, last session's values show as placeholders, and "Use last" copies them.
+- **Drop sets:** "Drop set" adds lighter steps to the set you're on (8×15 → 4×10 → 2×7.5). It stays one set, the drops count toward volume, and PRs use the main part.
 - **Reuse:** start a day from a saved routine or a past workout, and pick exercise names from an autocomplete list.
 - **History:** a calendar of past sessions; tap a day to view or edit it.
 - **Progress & PRs:** per-exercise charts of top set, estimated 1RM and volume, with personal-record badges.

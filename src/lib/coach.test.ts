@@ -96,6 +96,15 @@ describe('parseRoutines', () => {
     expect(pull.sets[2]).toMatchObject({ reps: 10, weightKg: 50 });
   });
 
+  it('reads drop sets, and the format example in the prompt imports', () => {
+    const [r] = parseRoutines(JSON.stringify({ name: 'D', workout: [{ name: 'Curl', sets: [{ reps: 8, kg: 15, drops: [{ reps: 4, kg: '10' }, { reps: 2, weightKg: 7.5 }, {}] }] }] }));
+    expect(r.body.workout.exercises[0].sets[0].drops?.map((d) => [d.reps, d.weightKg])).toEqual([[4, 10], [2, 7.5]]);
+    const text = buildCoachPrompt({}, [], { request: 'plan', weeks: 4, today: '2026-12-05' });
+    const block = /```workout-routine\n([\s\S]*?)\n```/.exec(text)![1];
+    const [example] = parseRoutines(block);
+    expect(example.body.workout.exercises[1].sets[1].drops).toHaveLength(2);
+  });
+
   it('accepts plain JSON and arrays', () => {
     const routines = parseRoutines(JSON.stringify([{ name: 'A', workout: [{ name: 'Squat' }] }, { workout: [{ name: 'Row' }] }]));
     expect(routines.map((r) => r.name)).toEqual(['A', 'Routine from Claude 2']);

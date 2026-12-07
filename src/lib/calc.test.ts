@@ -4,6 +4,7 @@ import {
   bestsOf,
   buildLibrary,
   cloneBody,
+  dropWeight,
   e1rm,
   emptyBody,
   entryStats,
@@ -179,6 +180,38 @@ describe('history and PRs', () => {
     const e = strength({ sets: [{ id: '1', reps: 5, weightKg: 100 }] });
     expect(prSets(e, {}, false).size).toBe(0);
     expect(prSets(e, { topWeight: 100, bestE1rm: 117 }, true).size).toBe(0);
+  });
+
+  it('handles drop sets: one set, drops add volume and reps, PRs use the main part', () => {
+    const e = strength({
+      sets: [
+        { id: '1', reps: 8, weightKg: 15, drops: [{ id: 'a', reps: 4, weightKg: 10 }, { id: 'b', reps: 2, weightKg: 7.5 }, { id: 'c' }] },
+        { id: '2', reps: 6, weightKg: 15 },
+      ],
+    });
+    expect(setSummary(e)).toBe('8×15 → 4×10 → 2×7.5, 6×15 kg');
+    const st = entryStats(e);
+    expect(st.volume).toBe(8 * 15 + 4 * 10 + 2 * 7.5 + 6 * 15);
+    expect(st.totalReps).toBe(20);
+    expect(st.maxReps).toBe(8);
+    expect(st.topWeight).toBe(15);
+    // A heavy-looking drop can't create a PR on its own: only main parts are badged.
+    const prs = prSets(strength({ sets: [{ id: 'x', reps: 5, weightKg: 10, drops: [{ id: 'd', reps: 20, weightKg: 9 }] }] }), { maxReps: 6, topWeight: 12, bestE1rm: 20 }, true);
+    expect(prs.size).toBe(0);
+    // Per-side drops count both sides plus the bar.
+    const ps = strength({ weightMode: 'perSide', baseWeightKg: 20, sets: [{ id: '1', reps: 5, weightKg: 20, drops: [{ id: 'a', reps: 5, weightKg: 10 }] }] });
+    expect(entryStats(ps).volume).toBe(5 * 60 + 5 * 40);
+    // Timed exercises ignore drops.
+    expect(setSummary(strength({ measure: 'time', sets: [{ id: 't', durationSec: 30, drops: [{ id: 'z', reps: 3 }] }] }))).toBe('0:30');
+  });
+
+  it('suggests drop weights about 25% lighter, on plate steps', () => {
+    expect(dropWeight(15, false)).toBe(10);
+    expect(dropWeight(10, false)).toBe(7.5);
+    expect(dropWeight(100, false)).toBe(75);
+    expect(dropWeight(20, true)).toBe(15);
+    expect(dropWeight(2.5, false)).toBe(0);
+    expect(dropWeight(undefined, false)).toBeUndefined();
   });
 
   it('handles time and bodyweight PRs', () => {

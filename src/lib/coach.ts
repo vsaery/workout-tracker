@@ -139,7 +139,8 @@ const FORMAT_EXAMPLE = `{
   "workout": [
     { "name": "Bench press", "weightMode": "perSide", "barKg": 20,
       "sets": [{ "reps": 8, "kg": 25 }, { "reps": 8, "kg": 25 }, { "reps": 6, "kg": 27.5 }] },
-    { "name": "Lateral raise", "weightMode": "perSide", "sets": [{ "reps": 12, "kg": 8 }, { "reps": 12, "kg": 8 }] }
+    { "name": "Lateral raise", "weightMode": "perSide",
+      "sets": [{ "reps": 12, "kg": 8 }, { "reps": 12, "kg": 8, "drops": [{ "reps": 8, "kg": 6 }, { "reps": 6, "kg": 4 }] }] }
   ],
   "core": [{ "name": "Plank", "measure": "time", "sets": [{ "seconds": 45 }, { "seconds": 45 }] }],
   "cooldown": [{ "machine": "bike", "minutes": 8, "level": 4 }],
@@ -178,13 +179,13 @@ export function buildCoachPrompt(profile: Profile, allSessions: Session[], opts:
     sessions.length ? trendBlock(sessions) : '- No sessions logged in this period.',
     '',
     '## Sessions',
-    'Each session has a warm up, the main workout, then core and cool down. Weights are kg; "kg/side" means per side of a bar or machine, "+20 kg bar" is the bar weight. RPE is 1–10.',
+    'Each session has a warm up, the main workout, then core and cool down. Weights are kg; "kg/side" means per side of a bar or machine, "+20 kg bar" is the bar weight. "8×15 → 4×10" is a drop set (one set, carried on at a lower weight). RPE is 1–10.',
     '',
     sessions.length ? sessions.map(sessionBlock).join('\n\n') : '(none)',
     '',
     '## How to reply',
     'Explain your reasoning briefly and practically. If you suggest any routines, end your reply with each routine in its own code block labelled ' +
-      `${ROUTINE_FENCE}, exactly in this JSON format, so I can import it into my app. Use kg, "perSide" when I load each side (add "barKg" for the bar), "total" otherwise, and "measure": "time" with "seconds" for holds. Keep explanations outside the code blocks.`,
+      `${ROUTINE_FENCE}, exactly in this JSON format, so I can import it into my app. Use kg, "perSide" when I load each side (add "barKg" for the bar), "total" otherwise, "measure": "time" with "seconds" for holds, and "drops" on a set for a drop set. Keep explanations outside the code blocks.`,
     '',
     '```' + ROUTINE_FENCE,
     FORMAT_EXAMPLE,
@@ -226,11 +227,16 @@ function toCardio(c: Record<string, unknown>): CardioEntry {
 function toSet(s: Record<string, unknown>): SetEntry {
   const minutes = num(s.minutes);
   const seconds = num(s.seconds);
+  const drops = arr(s.drops)
+    .map((d) => ({ id: newId(), reps: num(d.reps), weightKg: num(d.kg ?? d.weightKg) }))
+    .filter((d) => d.reps !== undefined || d.weightKg !== undefined)
+    .slice(0, 6);
   return {
     id: newId(),
     reps: num(s.reps),
     weightKg: num(s.kg ?? s.weightKg),
     durationSec: minutes !== undefined || seconds !== undefined ? Math.round((minutes ?? 0) * 60 + (seconds ?? 0)) : undefined,
+    ...(drops.length ? { drops } : {}),
   };
 }
 

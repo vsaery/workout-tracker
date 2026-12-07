@@ -1,6 +1,8 @@
-import { useState } from 'react';
-import { Check, ChevronDown, History, Plus } from 'lucide-react';
+import { Fragment, useState, type ReactNode } from 'react';
+import { Check, ChevronDown, CornerDownRight, History, Plus, X } from 'lucide-react';
 import {
+  dropWeight,
+  filledDrops,
   formatDuration,
   formatKg,
   isSetFilled,
@@ -14,7 +16,7 @@ import {
 } from '../lib/calc';
 import { formatDateShort } from '../lib/dates';
 import { newId } from '../lib/ids';
-import type { Measure, SetEntry, StrengthEntry, WeightMode } from '../types';
+import type { DropEntry, Measure, SetEntry, StrengthEntry, WeightMode } from '../types';
 import { DurationInput, NameInput, NumInput, Segmented } from './inputs';
 import { ItemMenu, type ItemActions } from './ItemMenu';
 import { Sheet } from './Sheet';
@@ -73,8 +75,77 @@ export function StrengthCard({
       weightMode: last.entry.weightMode,
       baseWeightKg: last.entry.baseWeightKg,
       measure: last.entry.measure,
-      sets: lastSets.map((s) => ({ id: newId(), reps: s.reps, weightKg: s.weightKg, durationSec: s.durationSec, done: false })),
+      sets: lastSets.map((s) => {
+        const drops = filledDrops(s).map((d) => ({ id: newId(), reps: d.reps, weightKg: d.weightKg }));
+        return { id: newId(), reps: s.reps, weightKg: s.weightKg, durationSec: s.durationSec, done: false, ...(drops.length ? { drops } : {}) };
+      }),
     });
+  };
+
+  // Drop sets: "Drop set" adds a lighter step to the set you're on (the first one not ticked, else the last).
+  const canDrop = !isTime && entry.sets.length > 0;
+  const dropTarget = entry.sets.find((s) => !setIsDone(s)) ?? entry.sets[entry.sets.length - 1];
+  const dropTargetNo = dropTarget ? entry.sets.indexOf(dropTarget) + 1 : 0;
+  const updateSet = (id: string, patch: (s: SetEntry) => Partial<SetEntry>) =>
+    set({ sets: entry.sets.map((x) => (x.id === id ? { ...x, ...patch(x) } : x)) });
+
+  const addDrop = () => {
+    if (!dropTarget) return;
+    const i = entry.sets.indexOf(dropTarget);
+    const drops = dropTarget.drops ?? [];
+    // Start from the row above (the set's grey hints count when its boxes are still empty).
+    const ph = lastSets[i] ?? lastSets[lastSets.length - 1];
+    const prevDrop = drops[drops.length - 1];
+    const fromReps = prevDrop ? prevDrop.reps : (dropTarget.reps ?? ph?.reps);
+    const fromKg = prevDrop ? prevDrop.weightKg : (dropTarget.weightKg ?? ph?.weightKg);
+    // Last time's matching step, if it had one; otherwise the same reps about 25% lighter.
+    const lastStep = filledDrops(lastSets[i] ?? ({} as SetEntry))[drops.length];
+    const drop: DropEntry = {
+      id: newId(),
+      reps: lastStep?.reps ?? fromReps,
+      weightKg: lastStep?.weightKg ?? dropWeight(fromKg, perSide),
+    };
+    updateSet(dropTarget.id, () => ({ drops: [...drops, drop] }));
+    requestAnimationFrame(() => document.querySelector<HTMLInputElement>(`[data-drop="${drop.id}"] input`)?.focus());
+  };
+
+  const dropRow = (s: SetEntry, i: number, d: DropEntry, k: number, done: boolean): ReactNode => {
+    const ph = filledDrops(lastSets[i] ?? ({} as SetEntry))[k];
+    const total = totalWeight(entry, d);
+    const editDrop = (patch: Partial<DropEntry>) => updateSet(s.id, (x) => ({ drops: (x.drops ?? []).map((y) => (y.id === d.id ? { ...y, ...patch } : y)) }));
+    return (
+      <div className={'set drop' + (tracking && done ? ' done' : '')} key={d.id} data-drop={d.id}>
+        <span className="set-no" aria-hidden="true">
+          <CornerDownRight size={16} />
+        </span>
+        <label className="cell">
+          <NumInput
+            label={`Set ${i + 1} drop ${k + 1} reps`}
+            decimal={false}
+            value={d.reps}
+            placeholder={ph?.reps !== undefined ? String(ph.reps) : '–'}
+            onChange={(reps) => editDrop({ reps })}
+          />
+        </label>
+        <label className="cell">
+          <NumInput
+            label={`Set ${i + 1} drop ${k + 1} weight ${weightHead}`}
+            value={d.weightKg}
+            placeholder={ph?.weightKg !== undefined ? formatKg(ph.weightKg) : '–'}
+            onChange={(weightKg) => editDrop({ weightKg })}
+          />
+          {perSide && total !== undefined && <small>= {formatKg(total)} total</small>}
+        </label>
+        <button
+          type="button"
+          className="drop-x"
+          aria-label={`Remove drop ${k + 1} of set ${i + 1}`}
+          onClick={() => updateSet(s.id, (x) => ({ drops: (x.drops ?? []).filter((y) => y.id !== d.id) }))}
+        >
+          <X size={18} />
+        </button>
+      </div>
+    );
   };
 
   /** ✓: logs the set, filling any empty value from last time's placeholder. Tap again to undo. */
@@ -130,7 +201,7 @@ export function StrengthCard({
       )}
 
       {entry.sets.length > 0 && (
-        <div className={'sets' + (tracking ? '' : ' no-check')}>
+        <div className={'sets' + (tracking ? '' : ' no-check') + (!tracking && entry.sets.some((s) => s.drops?.length) ? ' with-drops' : '')}>
           <div className="set-head">
             <span>#</span>
             <span>{isTime ? 'Time' : 'Reps'}</span>
@@ -148,7 +219,8 @@ export function StrengthCard({
               </em>
             );
             return (
-              <div className={'set' + (tracking && done ? ' done' : '')} key={s.id}>
+              <Fragment key={s.id}>
+              <div className={'set' + (tracking && done ? ' done' : '')}>
                 <span className="set-no">{i + 1}</span>
                 <label className="cell">
                   {isTime ? (
@@ -191,15 +263,22 @@ export function StrengthCard({
                   </button>
                 )}
               </div>
+              {!isTime && s.drops?.map((d, k) => dropRow(s, i, d, k, done))}
+              </Fragment>
             );
           })}
         </div>
       )}
 
-      <div className="ex-foot" style={tracking ? undefined : { gridTemplateColumns: '1fr' }}>
+      <div className={'ex-foot' + (canDrop ? ' with-drop' : '') + (tracking ? '' : ' no-rpe')}>
         <button type="button" className="btn-soft" onClick={addSet}>
           <Plus size={16} /> Add set
         </button>
+        {canDrop && (
+          <button type="button" className="btn-soft quiet" onClick={addDrop} aria-label={`Add a drop to set ${dropTargetNo}`}>
+            <CornerDownRight size={16} /> Drop set
+          </button>
+        )}
         {tracking && (
           <button type="button" className="btn-rpe" onClick={onRpe} aria-label={entry.rpe ? `RPE ${entry.rpe}, change` : 'Rate difficulty (RPE)'}>
             <span className="muted" style={{ fontSize: 13 }}>

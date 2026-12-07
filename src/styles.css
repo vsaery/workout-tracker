@@ -615,9 +615,11 @@ button.chip {
 }
 
 .last .grow {
-  white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  line-height: 1.35;
 }
 
 /* the signature: set rows (# · reps · kg · ✓) */
@@ -772,6 +774,63 @@ button.chip {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 8px;
+}
+
+.ex-foot.with-drop {
+  grid-template-columns: 1fr 1fr auto;
+}
+
+.ex-foot.no-rpe {
+  grid-template-columns: 1fr;
+}
+
+.ex-foot.with-drop.no-rpe {
+  grid-template-columns: 1fr 1fr;
+}
+
+.ex-foot .btn-soft {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.btn-soft.quiet {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+/* drop-set steps: indented under their set, a little smaller */
+.set.drop {
+  margin-top: -2px;
+}
+
+.set.drop .set-no {
+  height: 44px;
+  color: var(--accent);
+}
+
+.set.drop .cell {
+  height: 44px;
+}
+
+.set.drop .cell input {
+  font-size: 18px;
+}
+
+.sets.no-check.with-drops .set-head,
+.sets.no-check.with-drops .set {
+  grid-template-columns: 28px 1fr 1fr 44px;
+}
+
+.drop-x {
+  width: 44px;
+  height: 44px;
+  justify-self: center;
+  border-radius: var(--r-md);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
 }
 
 .btn-rpe {
