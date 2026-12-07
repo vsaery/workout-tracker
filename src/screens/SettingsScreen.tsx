@@ -21,7 +21,7 @@ import {
 import { db, getMeta, setMeta } from '../db';
 import { go } from '../hooks';
 import { DriveRows } from '../components/DriveUI';
-import { RemindersRows } from '../components/RemindersUI';
+import { ReminderLog, RemindersRows } from '../components/RemindersUI';
 import { remindersAvailable, useReminderState } from '../reminders';
 import { Segmented } from '../components/inputs';
 import { relativeTime, useDriveState } from '../driveSync';
@@ -183,6 +183,7 @@ function NotificationsPage() {
       <div className="group">
         <RemindersRows />
       </div>
+      <ReminderLog />
     </div>
   );
 }

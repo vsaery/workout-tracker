@@ -1,7 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { BellRing, Flame, MoonStar } from 'lucide-react';
+import { BellRing, Flame, MoonStar, RefreshCw } from 'lucide-react';
 import { useSessions, useTemplates } from '../hooks';
-import { disableReminders, remindersAvailable, saveReminders, sendTestReminder, syncReminderContext, useReminderState } from '../reminders';
+import {
+  disableReminders,
+  fetchReminderLog,
+  remindersAvailable,
+  saveReminders,
+  sendTestReminder,
+  syncReminderContext,
+  useReminderState,
+  type ReminderLogEntry,
+} from '../reminders';
 import { formatTime, PLAN_TIME, scheduleSummary, WEEK_ORDER, type ReminderSettings } from '../lib/reminders';
 
 const LETTER = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -161,6 +170,101 @@ export function RemindersRows() {
         </div>
       )}
     </>
+  );
+}
+
+const KIND_LABEL: Record<ReminderLogEntry['kind'], string> = {
+  'gym-30': '30 min before',
+  'gym-15': '15 min before',
+  'gym-0': 'Gym time',
+  plan: 'Plan tomorrow',
+  test: 'Test',
+};
+
+function outcomeOf(e: ReminderLogEntry): { label: string; tone: 'ok' | 'warn' | 'muted' } {
+  switch (e.outcome) {
+    case 'sent':
+      return { label: 'Sent', tone: 'ok' };
+    case 'failed':
+      return { label: `Refused${e.status ? ` (${e.status})` : ''}`, tone: 'warn' };
+    case 'trained':
+      return { label: 'Skipped: workout logged', tone: 'muted' };
+    case 'missed':
+      return { label: 'Missed (service ran late)', tone: 'warn' };
+  }
+}
+
+/** Settings → Notifications: what the reminder service sent lately, newest first. */
+export function ReminderLog() {
+  const state = useReminderState();
+  const [log, setLog] = useState<ReminderLogEntry[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      setLog(await fetchReminderLog());
+    } catch (e) {
+      setError(navigator.onLine ? (e as Error).message : 'You’re offline. Connect to see recent reminders.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (state?.enabled && state.id) void load();
+    // Load once when the page opens (and when reminders get turned on).
+  }, [state?.enabled, state?.id]);
+
+  if (!remindersAvailable() || !state?.enabled) return null;
+  const when = (ms: number) => new Date(ms).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+
+  return (
+    <section className="section-block">
+      <div className="section-head">
+        <h2 className="h2">Recent reminders</h2>
+        <button type="button" className="icon-btn" aria-label="Refresh recent reminders" disabled={busy} onClick={() => void load()}>
+          <RefreshCw size={18} />
+        </button>
+      </div>
+      <div className="group">
+        {log && log.length > 0 ? (
+          log.map((e, i) => {
+            const o = outcomeOf(e);
+            return (
+              <div className="gi reminder-log" key={`${e.at}-${e.kind}-${i}`}>
+                <span className="grow">
+                  <span className="li-sub" style={{ display: 'block' }}>
+                    {when(e.at)} · {KIND_LABEL[e.kind]}
+                  </span>
+                  {e.body ? (
+                    <span className="li-sub wrap log-body" style={{ display: 'block' }}>
+                      <b>{e.title}</b> {e.body}
+                    </span>
+                  ) : null}
+                </span>
+                <span className={'status' + (o.tone === 'ok' ? ' ok' : o.tone === 'warn' ? ' warn' : '')}>{o.label}</span>
+              </div>
+            );
+          })
+        ) : (
+          <div className="gi-body">
+            <p className="small-note">{busy ? 'Loading…' : log ? 'Nothing sent yet. Reminders show up here as they go out.' : ''}</p>
+          </div>
+        )}
+        {error && (
+          <div className="gi-body">
+            <p className="error">{error}</p>
+          </div>
+        )}
+      </div>
+      <p className="small-note">
+        “Sent” means your phone’s push service accepted it. If one says Sent but never showed up, check Android Settings → Apps → Workouts → Notifications, and that battery
+        saver isn’t restricting the app.
+      </p>
+    </section>
   );
 }
 

@@ -133,6 +133,25 @@ export async function sendTestReminder(): Promise<{ title: string; body: string;
   }
 }
 
+/** One reminder the service handled (see worker/src/index.ts LogEntry). */
+export interface ReminderLogEntry {
+  at: number;
+  kind: 'gym-30' | 'gym-15' | 'gym-0' | 'plan' | 'test';
+  gymDate: string;
+  outcome: 'sent' | 'failed' | 'trained' | 'missed';
+  status?: number;
+  title?: string;
+  body?: string;
+  source?: 'ai' | 'pool';
+}
+
+/** Recent reminders and what happened to each, newest first. */
+export async function fetchReminderLog(): Promise<ReminderLogEntry[]> {
+  const s = await getState();
+  if (!s.id || !s.secret) return [];
+  return (await api<{ log: ReminderLogEntry[] }>('GET', `/reminders/${s.id}/log`, undefined, s.secret)).log;
+}
+
 const settingsOf = (s: ReminderState): ReminderSettings => ({ days: s.days, gymTime: s.gymTime, plan: s.plan, personalise: s.personalise });
 
 /**

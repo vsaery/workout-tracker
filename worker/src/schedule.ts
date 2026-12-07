@@ -24,6 +24,8 @@ export interface Slot {
   id: string;
   /** Minutes until the gym time (gym slots). */
   minutesBefore: number;
+  /** Minutes since the reminder's time (0 = right on time). */
+  lateBy: number;
 }
 
 const GYM_OFFSETS: [SlotKind, number][] = [
@@ -74,10 +76,16 @@ export function addDays(date: string, n: number): string {
 }
 
 /**
- * Reminders due now: those whose time falls in [now − windowMin, now]. The cron runs every
- * `windowMin` minutes, so each reminder is seen once (sent ids also guard against repeats).
+ * How long after its time a reminder may still go out. The cron runs every 5 minutes, but Cloudflare
+ * sometimes runs it late or skips a run; sent ids stop repeats. Under 15 so a late 30-minute reminder
+ * can't arrive after the 15-minute one. Older ones are logged as missed (see LOOKBACK_MIN).
  */
-export function dueSlots(now: Date, s: Schedule, windowMin = 5): Slot[] {
+export const CATCH_UP_MIN = 12;
+/** How far back the cron looks for reminders it never handled, to log them as missed. */
+export const LOOKBACK_MIN = 90;
+
+/** Reminders due now: those whose time falls in (now − windowMin, now]. */
+export function dueSlots(now: Date, s: Schedule, windowMin = CATCH_UP_MIN): Slot[] {
   const { date: today, weekday, minute } = localParts(now, s.tz);
   const out: Slot[] = [];
   const due = (t: number) => minute - t >= 0 && minute - t < windowMin;
@@ -92,14 +100,15 @@ export function dueSlots(now: Date, s: Schedule, windowMin = 5): Slot[] {
     if (!s.days.includes(day)) continue;
     const gymDate = addDays(today, dayOffset);
     for (const [kind, before] of GYM_OFFSETS) {
-      if (due(gym + dayOffset * 1440 - before)) out.push({ kind, gymDate, id: `${gymDate}:${kind}`, minutesBefore: before });
+      const t = gym + dayOffset * 1440 - before;
+      if (due(t)) out.push({ kind, gymDate, id: `${gymDate}:${kind}`, minutesBefore: before, lateBy: minute - t });
     }
   }
 
   // "Plan tomorrow" on nights before a gym day.
   if (s.plan && s.days.includes((weekday + 1) % 7) && due(toMinutes(s.planTime))) {
     const gymDate = addDays(today, 1);
-    out.push({ kind: 'plan', gymDate, id: `${gymDate}:plan`, minutesBefore: 0 });
+    out.push({ kind: 'plan', gymDate, id: `${gymDate}:plan`, minutesBefore: 0, lateBy: minute - toMinutes(s.planTime) });
   }
   return out;
 }

@@ -1529,6 +1529,34 @@ textarea:focus {
   gap: 4px;
 }
 
+.status.warn {
+  color: var(--danger, #d64545);
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.reminder-log {
+  align-items: flex-start;
+}
+
+.reminder-log .status {
+  white-space: normal;
+  text-align: right;
+  max-width: 96px;
+  padding-top: 2px;
+}
+
+.reminder-log .log-body {
+  color: var(--text);
+  margin-top: 2px;
+  line-height: 1.4;
+}
+
 .status.ok::before {
   content: '';
   width: 7px;

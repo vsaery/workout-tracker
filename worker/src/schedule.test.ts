@@ -15,10 +15,12 @@ describe('schedule', () => {
   it('sends three gym reminders on gym days: 30, 15 and 0 minutes before', () => {
     // Monday 7 Dec 2026, gym at 18:30 IST.
     expect(kinds('2026-12-07T12:30:00Z')).toEqual(['2026-12-07:gym-30']); // 18:00
-    expect(kinds('2026-12-07T12:34:59Z')).toEqual(['2026-12-07:gym-30']); // still inside the 5-min window
-    expect(kinds('2026-12-07T12:35:00Z')).toEqual([]);
+    expect(kinds('2026-12-07T12:41:59Z')).toEqual(['2026-12-07:gym-30']); // a late cron run still catches it
+    expect(kinds('2026-12-07T12:42:00Z')).toEqual([]);
     expect(kinds('2026-12-07T12:46:00Z')).toEqual(['2026-12-07:gym-15']);
     expect(kinds('2026-12-07T13:00:00Z')).toEqual(['2026-12-07:gym-0']);
+    expect(kinds('2026-12-07T13:11:00Z')).toEqual(['2026-12-07:gym-0']);
+    expect(kinds('2026-12-07T13:12:00Z')).toEqual([]);
   });
 
   it('stays quiet on rest days', () => {

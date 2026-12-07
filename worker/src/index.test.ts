@@ -114,7 +114,10 @@ describe('cron', () => {
     const env = makeEnv();
     const { id, secret } = await register(env);
     await call(env, 'PUT', `/reminders/${id}`, { context: { lastWorkoutDate: '2026-12-07', streakWeeks: 5, nextRoutine: 'Push day' } }, secret);
-    expect(await runCron(env, new Date('2026-12-07T12:46:00Z'), vi.fn(async () => ok()))).toEqual({ sent: 0, skipped: 1, removed: 0 });
+    // Signed up after the 30-minute reminder was due: that one is neither sent nor logged as missed.
+    env.REMINDERS.data.set(`r:${id}`, JSON.stringify({ ...rec(env, id), createdAt: Date.parse('2026-12-07T12:40:00Z') }));
+    expect(await runCron(env, new Date('2026-12-07T12:46:00Z'), vi.fn(async () => ok()))).toMatchObject({ sent: 0, removed: 0 });
+    expect((rec(env, id).log ?? []).map((e) => `${e.kind}:${e.outcome}`)).toEqual(['gym-15:trained']);
   });
 
   it('sends the plan reminder at 23:00 before a gym day, linking to tomorrow', async () => {
@@ -124,6 +127,39 @@ describe('cron', () => {
     expect((await runCron(env, new Date('2026-12-08T17:30:00Z'), push)).sent).toBe(1); // Tue 23:00 IST
     const payload = (push.mock.calls[0] as unknown as [unknown, { title: string; url: string }])[1];
     expect(payload).toMatchObject({ title: 'Plan tomorrow', url: '#/day/2026-12-09' });
+  });
+
+  it('catches up after a late cron run, logs missed reminders, and shows each as its own notification', async () => {
+    const env = makeEnv();
+    const { id, secret } = await register(env);
+    const r = rec(env, id);
+    env.REMINDERS.data.set(`r:${id}`, JSON.stringify({ ...r, createdAt: Date.parse('2026-12-07T00:00:00Z') }));
+    const push = vi.fn(async () => ok());
+    // No cron run between 18:00 and 18:17 IST: the 30-minute reminder is too late to send, the 15-minute one goes out.
+    expect(await runCron(env, new Date('2026-12-07T12:47:00Z'), push)).toEqual({ sent: 1, skipped: 1, removed: 0 });
+    const payload = (push.mock.calls[0] as unknown as [unknown, { title: string; tag: string }])[1];
+    expect(payload.title).toBe('Leg day in 15 min');
+    // Each reminder is its own notification instead of replacing the previous one.
+    expect(payload.tag).toBe('reminder-2026-12-07:gym-15');
+    await runCron(env, new Date('2026-12-07T13:08:00Z'), push); // 18:38: the "go" reminder, 8 minutes late
+    expect(push).toHaveBeenCalledTimes(2);
+    expect((await runCron(env, new Date('2026-12-07T13:12:00Z'), push)).sent).toBe(0); // not again
+
+    const res = await call(env, 'GET', `/reminders/${id}/log`, undefined, secret);
+    const { log } = (await res.json()) as { log: { at: number; kind: string; outcome: string; title?: string; status?: number }[] };
+    expect(log.map((e) => `${e.kind}:${e.outcome}`)).toEqual(['gym-0:sent', 'gym-15:sent', 'gym-30:missed']);
+    expect(log[1]).toMatchObject({ title: 'Leg day in 15 min', status: 201 });
+    expect(new Date(log[2].at).toISOString()).toBe('2026-12-07T12:30:00.000Z'); // when it was due
+    expect((await call(env, 'GET', `/reminders/${id}/log`, undefined, 'wrong')).status).toBe(404);
+  });
+
+  it('logs refused pushes and skipped (already trained) reminders', async () => {
+    const env = makeEnv();
+    const { id, secret } = await register(env);
+    await runCron(env, new Date('2026-12-07T12:30:00Z'), vi.fn(async () => ({ ok: false, status: 403, gone: false })));
+    await call(env, 'PUT', `/reminders/${id}`, { context: { lastWorkoutDate: '2026-12-07' } }, secret);
+    await runCron(env, new Date('2026-12-07T12:45:00Z'), vi.fn(async () => ok()));
+    expect((rec(env, id).log ?? []).map((e) => `${e.kind}:${e.outcome}:${e.status ?? ''}`)).toEqual(['gym-30:failed:403', 'gym-15:trained:']);
   });
 
   it('forgets phones whose subscription is gone', async () => {

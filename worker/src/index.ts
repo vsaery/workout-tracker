@@ -10,9 +10,10 @@
  *   PUT    /reminders/:id        (Bearer secret) any of the same fields
  *   DELETE /reminders/:id        (Bearer secret)
  *   POST   /reminders/:id/test   (Bearer secret) sends a sample reminder now
+ *   GET    /reminders/:id/log    (Bearer secret) recent reminders and what happened to each, newest first
  */
 import { composeNotice, type AiBinding, type MessageInput, type ReminderContext } from './messages';
-import { dueSlots, isTime, isTimeZone, localParts, type Schedule, type Slot } from './schedule';
+import { CATCH_UP_MIN, dueSlots, isTime, isTimeZone, localParts, LOOKBACK_MIN, type Schedule, type Slot } from './schedule';
 import { b64urlEncode, sendPush, type PushResult, type PushSubscriptionJSON, type VapidKeys } from './webpush';
 
 /** The parts of a KV namespace this worker uses. */
@@ -46,14 +47,38 @@ export interface Rec {
   sent: string[];
   /** Recently sent lines (so new ones don't repeat them). */
   recent: string[];
+  /** What happened to recent reminders, newest last (shown in the app's Settings). */
+  log?: LogEntry[];
   createdAt: number;
   updatedAt: number;
 }
 
+/**
+ * One reminder's outcome. sent = the push service accepted it (delivery to the phone is up to the push
+ * service and the phone); failed = refused (status); trained = skipped, workout already logged;
+ * missed = the cron didn't run in time to send it (at = when it was due).
+ */
+export interface LogEntry {
+  at: number;
+  kind: Slot['kind'] | 'test';
+  gymDate: string;
+  outcome: 'sent' | 'failed' | 'trained' | 'missed';
+  status?: number;
+  title?: string;
+  body?: string;
+  source?: 'ai' | 'pool';
+}
+
+const LOG_SIZE = 30;
+const addLog = (rec: Rec, e: LogEntry) => {
+  rec.log = [...(rec.log ?? []), e].slice(-LOG_SIZE);
+};
+
 /** It's a personal app: a handful of phones at most. Stops strangers filling the store. */
 const MAX_RECORDS = 10;
 const PUSH_HOSTS = [/(^|\.)fcm\.googleapis\.com$/, /(^|\.)push\.services\.mozilla\.com$/, /(^|\.)push\.apple\.com$/, /(^|\.)notify\.windows\.com$/];
-const TTL: Record<Slot['kind'], number> = { 'gym-30': 1800, 'gym-15': 900, 'gym-0': 900, plan: 3600 };
+/** How long the push service keeps trying to reach a sleeping or offline phone. */
+const TTL: Record<Slot['kind'], number> = { 'gym-30': 1800, 'gym-15': 1200, 'gym-0': 1800, plan: 3600 };
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 // ---------- validation ----------
@@ -130,7 +155,8 @@ async function deliver(env: Env, rec: Rec, slot: Slot, fetchPush = sendPush): Pr
   const notice = await composeNotice(messageInput(rec, slot), rec.recent, env.AI, env.AI_MODEL);
   // Plan reminders open tomorrow's day (pick a routine there); gym ones open Today.
   const url = slot.kind === 'plan' ? `#/day/${slot.gymDate}` : '#/';
-  const result = await fetchPush(rec.subscription, { title: notice.title, body: notice.body, url, tag: `reminder-${slot.gymDate}` }, vapidOf(env), TTL[slot.kind]);
+  // One notification per reminder (they used to replace each other, which hid the earlier ones).
+  const result = await fetchPush(rec.subscription, { title: notice.title, body: notice.body, url, tag: `reminder-${slot.id}` }, vapidOf(env), TTL[slot.kind]);
   return { result, ...notice };
 }
 
@@ -148,21 +174,32 @@ export async function runCron(env: Env, now: Date, push = sendPush): Promise<{ s
       const raw = await env.REMINDERS.get(name);
       if (!raw) continue;
       const rec = JSON.parse(raw) as Rec;
-      const due = dueSlots(now, rec.schedule).filter((s) => !rec.sent.includes(s.id));
+      const due = dueSlots(now, rec.schedule, LOOKBACK_MIN).filter((s) => !rec.sent.includes(s.id));
       if (!due.length) continue;
       let gone = false;
       for (const slot of due) {
+        const slotTime = now.getTime() - slot.lateBy * 60_000;
         rec.sent = [...rec.sent, slot.id].slice(-40);
-        // Already trained that day (the app says so): no nagging.
-        if (slot.kind !== 'plan' && rec.personalise && rec.context?.lastWorkoutDate === slot.gymDate) {
+        const base = { at: now.getTime(), kind: slot.kind, gymDate: slot.gymDate };
+        // Too late to be useful (the cron didn't run in time): log it so it doesn't vanish silently,
+        // unless it was due before this phone signed up.
+        if (slot.lateBy >= CATCH_UP_MIN) {
+          if (slotTime >= rec.createdAt) addLog(rec, { ...base, at: slotTime, outcome: 'missed' });
           skipped++;
           continue;
         }
-        const { result, body } = await deliver(env, rec, slot, push);
+        // Already trained that day (the app says so): no nagging.
+        if (slot.kind !== 'plan' && rec.personalise && rec.context?.lastWorkoutDate === slot.gymDate) {
+          addLog(rec, { ...base, outcome: 'trained' });
+          skipped++;
+          continue;
+        }
+        const { result, title, body, source } = await deliver(env, rec, slot, push);
         if (result.gone) {
           gone = true;
           break;
         }
+        addLog(rec, { ...base, outcome: result.ok ? 'sent' : 'failed', status: result.status, title, body, source });
         if (result.ok) {
           sent++;
           rec.recent = [...rec.recent, body].slice(-15);
@@ -188,7 +225,7 @@ function cors(req: Request, env: Env): Record<string, string> {
   const origin = req.headers.get('Origin') ?? '';
   const allowed = env.ALLOWED_ORIGINS.split(',').map((s) => s.trim());
   return allowed.includes(origin)
-    ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'POST, PUT, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Max-Age': '86400', Vary: 'Origin' }
+    ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Max-Age': '86400', Vary: 'Origin' }
     : {};
 }
 
@@ -259,16 +296,21 @@ export async function handleRequest(req: Request, env: Env, push = sendPush): Pr
 
     if (parts.length === 3 && parts[2] === 'test' && req.method === 'POST') {
       const today = localParts(new Date(), rec.schedule.tz).date;
-      const slot: Slot = { kind: 'gym-30', gymDate: today, id: `test:${Date.now()}`, minutesBefore: 30 };
+      const slot: Slot = { kind: 'gym-30', gymDate: today, id: `test:${Date.now()}`, minutesBefore: 30, lateBy: 0 };
       const { result, title, body, source } = await deliver(env, rec, slot, push);
       if (result.gone) {
         await env.REMINDERS.delete(`r:${id}`);
         return json({ error: 'This phone’s notification subscription has expired. Turn reminders off and on again.' }, 410, h);
       }
-      if (!result.ok) return json({ error: `Push service answered ${result.status}` }, 502, h);
-      rec.recent = [...rec.recent, body].slice(-15);
+      addLog(rec, { at: Date.now(), kind: 'test', gymDate: today, outcome: result.ok ? 'sent' : 'failed', status: result.status, title, body, source });
+      if (result.ok) rec.recent = [...rec.recent, body].slice(-15);
       await env.REMINDERS.put(`r:${id}`, JSON.stringify(rec));
+      if (!result.ok) return json({ error: `Push service answered ${result.status}` }, 502, h);
       return json({ ok: true, title, body, source }, 200, h);
+    }
+
+    if (parts.length === 3 && parts[2] === 'log' && req.method === 'GET') {
+      return json({ log: [...(rec.log ?? [])].reverse(), tz: rec.schedule.tz }, 200, h);
     }
 
     return json({ error: 'Not found' }, 404, h);
