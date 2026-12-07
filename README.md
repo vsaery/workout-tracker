@@ -17,13 +17,15 @@ A minimal workout log for the gym, built to be used one-handed on an Android pho
 - **Reuse:** start a day from a saved routine or a past workout, and pick exercise names from an autocomplete list.
 - **History:** a calendar of past sessions; tap a day to view or edit it.
 - **Progress & PRs:** per-exercise charts of top set, estimated 1RM and volume, with personal-record badges.
-- **Gym reminders (optional):** pick your gym days and time in Settings → Notifications, and the phone gets push notifications 30 and 15 minutes before and at gym time, with a fresh tough-love line each time (cheeky jabs about gains included), written by AI, with a built-in list as backup. With "Use my streak and plan" on, they stop once you've logged a workout that day. A "plan tomorrow" reminder comes at 11 PM on nights before gym days.
+- **Gym reminders (optional):** pick your gym days and time in Settings → Notifications, and the phone gets push notifications 30 and 15 minutes before and at gym time, with a fresh tough-love line each time (cheeky jabs about gains included), written by AI, with a built-in list as backup. Each reminder is its own notification. With "Use my streak and plan" on, they stop once you've logged a workout that day. A "plan tomorrow" reminder comes at 11 PM on nights before gym days. **Recent reminders** on the same page lists the last 30 and what happened to each (sent, refused, skipped or missed).
 - **Coach via the Claude app:** fill in a profile, then "Ask Claude" shares your profile and recent training with the Claude phone app. Paste Claude's reply back to import the routines it suggests. The app itself never calls an AI service.
 - **Backups:**
   - automatic Google Drive backup (optional)
   - backup files you can download or share, and restore later
   - safety snapshots on the phone, taken daily and before every update
-- **Light and dark themes**, following the phone's setting. Units are kg and km/h.
+- **Settings** (gear on the Coach screen): a short menu with Notifications, Backup & restore, App (theme, units, updates, install) and Data & safety (keep my data, snapshots, delete all). Each row shows what's set.
+- **Light and dark themes**, following the phone's setting by default; Settings → App can force Light or Dark. Units are kg and km/h.
+- **One window at a time:** if the app is open both as the installed app and in a Chrome tab, only the one in front uses the data; the other shows "Open in another window". This stops a frozen background tab from locking your data.
 
 ## Install on your phone
 
@@ -36,7 +38,7 @@ When a new version is out, the app shows **"A new version of the app is ready"**
 ## Your data
 
 - Everything is stored in the browser's storage (IndexedDB) **on your phone**. There is no account, and nothing is tracked.
-- **Gym reminders** are the one exception: if you turn them on, a small service on Cloudflare stores your gym days and time, time zone and the phone's push address. With "Use my streak and plan" on, it also gets your last workout date, week streak and next routine name. It never gets sets or weights. Turning reminders off deletes the record.
+- **Gym reminders** are the one exception: if you turn them on, a small service on Cloudflare stores your gym days and time, time zone and the phone's push address. With "Use my streak and plan" on, it also gets your last workout date, week streak and next routine name. It never gets sets or weights. It keeps a log of your last 30 reminders (time, text, outcome) so Settings can show them. Turning reminders off deletes the record.
 - Clearing Chrome's data for the site, or uninstalling the app, deletes that storage. To stay safe:
   - **Google Drive backup** (Coach → ⚙ Settings → *Backup & restore*): the app keeps one "Latest" file, updated after each change, plus one dated copy per day for 30 days in a "Workout Tracker backups" folder. It uses the `drive.file` permission, so it can only see the files it creates. On a new phone, or after clearing Chrome, the empty app offers **Restore from Google Drive**.
   - **Backup file:** Settings → *Backup & restore* → *Download*, *Share…* or *Restore from file*.
@@ -84,12 +86,16 @@ npx wrangler deploy                          # then put the workers.dev URL in s
 
 The worker deploys separately from the app (`npx wrangler deploy` again after changing `worker/`). With `REMINDERS_API_URL` empty in `src/config.ts`, reminders are hidden.
 
+How it schedules: every 5 minutes it works out, in each phone's own time zone, which reminders are due. A reminder may still go out up to 12 minutes late (Cloudflare sometimes runs the timer late); older ones are logged as missed. Sent reminder ids are remembered so nothing goes out twice. If the push service says a phone's subscription is gone, its record is deleted.
+
 ## Releasing
 
 Every push to `main` runs the tests and the build in GitHub Actions and, if both pass, publishes to GitHub Pages.
 
-1. Bump `version` in `package.json`.
+1. Bump `version` in `package.json` (and the two matching lines in `package-lock.json`).
 2. Commit and push to `main`.
 3. Installed apps show the Update banner within about an hour, or when reopened.
+
+Changes in `worker/` are not part of this: deploy them with `npx wrangler deploy` from `worker/`. Keep the service's API backward compatible, because phones run whatever app version they last updated to.
 
 Data on installed phones is tied to this exact address. Don't rename the repository or the account, and keep database and backup changes backward compatible. [CLAUDE.md](CLAUDE.md) has the full rules.

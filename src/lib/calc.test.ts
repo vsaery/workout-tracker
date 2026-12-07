@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Session, StrengthEntry } from '../types';
 import {
+  addToBests,
   bestsOf,
   buildLibrary,
   cloneBody,
@@ -159,6 +160,10 @@ describe('history and PRs', () => {
     const b = bestsOf(exerciseHistory(sessions, 'bench press'));
     expect(b.topWeight).toBe(105);
     expect(b.bestE1rm).toBeCloseTo(116.67, 1);
+    // Running bests, one entry at a time, end up the same as scanning the whole history.
+    const running = {};
+    for (const p of exerciseHistory(sessions, 'bench press')) addToBests(running, p.entry);
+    expect(running).toEqual(b);
   });
 
   it('badges only the best set that beats the previous best', () => {

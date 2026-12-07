@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { CalendarDays, Dumbbell, ListChecks, MonitorSmartphone, Sparkles, TrendingUp } from 'lucide-react';
+import { DataProvider } from './data';
 import { go, useHashRoute } from './hooks';
 import { instance, useInstanceState } from './instance';
 import { isDateKey, todayKey } from './lib/dates';
@@ -80,25 +81,27 @@ function ActiveApp() {
   const route = useHashRoute();
   const { tab, screen } = resolve(route);
   return (
-    <div className="app">
-      <UpdateBanner />
-      <DriveAutoBackup />
-      <ReminderSync />
-      <main>{screen}</main>
-      <nav className="nav" aria-label="Main">
-        {TABS.map((t) => (
-          <button
-            key={t.tab}
-            type="button"
-            className={t.tab === tab ? 'on' : ''}
-            aria-current={t.tab === tab ? 'page' : undefined}
-            onClick={() => go(t.path)}
-          >
-            <span className="pill">{t.icon}</span>
-            {t.label}
-          </button>
-        ))}
-      </nav>
-    </div>
+    <DataProvider>
+      <div className="app">
+        <UpdateBanner />
+        <DriveAutoBackup />
+        <ReminderSync />
+        <main>{screen}</main>
+        <nav className="nav" aria-label="Main">
+          {TABS.map((t) => (
+            <button
+              key={t.tab}
+              type="button"
+              className={t.tab === tab ? 'on' : ''}
+              aria-current={t.tab === tab ? 'page' : undefined}
+              onClick={() => go(t.path)}
+            >
+              <span className="pill">{t.icon}</span>
+              {t.label}
+            </button>
+          ))}
+        </nav>
+      </div>
+    </DataProvider>
   );
 }

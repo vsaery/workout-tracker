@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from './db';
+import { useData } from './data';
 import { buildLibrary, type LibraryItem } from './lib/calc';
 import { SEED_EXERCISES } from './lib/seed';
 import type { Session, Template } from './types';
@@ -23,12 +22,14 @@ export function go(path: string) {
   window.location.hash = path;
 }
 
+/** All sessions, live (shared app-wide by DataProvider). */
 export function useSessions(): Session[] | undefined {
-  return useLiveQuery(() => db.sessions.toArray(), []);
+  return useData().sessions;
 }
 
+/** All routines sorted by name, live (shared app-wide by DataProvider). */
 export function useTemplates(): Template[] | undefined {
-  return useLiveQuery(() => db.templates.orderBy('name').toArray(), []);
+  return useData().templatesByName;
 }
 
 export function useLibrary(sessions: Session[] | undefined, templates: Template[] | undefined): LibraryItem[] {

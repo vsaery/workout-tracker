@@ -162,61 +162,81 @@ async function deliver(env: Env, rec: Rec, slot: Slot, fetchPush = sendPush): Pr
 
 // ---------- cron ----------
 
-/** Sends every due reminder. Exported for tests (`push` replaces the real sender). */
-export async function runCron(env: Env, now: Date, push = sendPush): Promise<{ sent: number; skipped: number; removed: number }> {
-  let sent = 0;
-  let skipped = 0;
-  let removed = 0;
+type CronCounts = { sent: number; skipped: number; removed: number; errors: number };
+
+/** Handles one phone's due reminders. Throws only on storage errors or a broken record. */
+async function runRecord(env: Env, name: string, now: Date, push: typeof sendPush, n: CronCounts): Promise<void> {
+  const raw = await env.REMINDERS.get(name);
+  if (!raw) return;
+  const rec = JSON.parse(raw) as Rec;
+  const due = dueSlots(now, rec.schedule, LOOKBACK_MIN).filter((s) => !rec.sent.includes(s.id));
+  if (!due.length) return;
+  for (const slot of due) {
+    const slotTime = now.getTime() - slot.lateBy * 60_000;
+    const base = { at: now.getTime(), kind: slot.kind, gymDate: slot.gymDate };
+    // Too late to be useful (the cron didn't run in time): log it so it doesn't vanish silently,
+    // unless it was due before this phone signed up.
+    if (slot.lateBy >= CATCH_UP_MIN) {
+      rec.sent = [...rec.sent, slot.id].slice(-40);
+      if (slotTime >= rec.createdAt) addLog(rec, { ...base, at: slotTime, outcome: 'missed' });
+      n.skipped++;
+      continue;
+    }
+    // Already trained that day (the app says so): no nagging.
+    if (slot.kind !== 'plan' && rec.personalise && rec.context?.lastWorkoutDate === slot.gymDate) {
+      rec.sent = [...rec.sent, slot.id].slice(-40);
+      addLog(rec, { ...base, outcome: 'trained' });
+      n.skipped++;
+      continue;
+    }
+    let delivered: Awaited<ReturnType<typeof deliver>>;
+    try {
+      delivered = await deliver(env, rec, slot, push);
+    } catch (e) {
+      // Network error reaching the push service: not marked as sent, so the next run (within the
+      // catch-up window) tries again. Other reminders and phones carry on.
+      console.error('push failed', slot.id, e);
+      n.errors++;
+      continue;
+    }
+    const { result, title, body, source } = delivered;
+    if (result.gone) {
+      // The phone unsubscribed or the browser data was cleared: forget it.
+      await env.REMINDERS.delete(name);
+      n.removed++;
+      return;
+    }
+    rec.sent = [...rec.sent, slot.id].slice(-40);
+    addLog(rec, { ...base, outcome: result.ok ? 'sent' : 'failed', status: result.status, title, body, source });
+    if (result.ok) {
+      n.sent++;
+      rec.recent = [...rec.recent, body].slice(-15);
+    }
+  }
+  rec.updatedAt = Date.now();
+  await env.REMINDERS.put(name, JSON.stringify(rec));
+}
+
+/**
+ * Sends every due reminder. Each phone is handled on its own: one that fails (bad record, storage
+ * hiccup) is counted in `errors` and the rest still get theirs. Exported for tests (`push` replaces the real sender).
+ */
+export async function runCron(env: Env, now: Date, push = sendPush): Promise<CronCounts> {
+  const n: CronCounts = { sent: 0, skipped: 0, removed: 0, errors: 0 };
   let cursor: string | undefined;
   do {
     const page = await env.REMINDERS.list({ prefix: 'r:', cursor });
     for (const { name } of page.keys) {
-      const raw = await env.REMINDERS.get(name);
-      if (!raw) continue;
-      const rec = JSON.parse(raw) as Rec;
-      const due = dueSlots(now, rec.schedule, LOOKBACK_MIN).filter((s) => !rec.sent.includes(s.id));
-      if (!due.length) continue;
-      let gone = false;
-      for (const slot of due) {
-        const slotTime = now.getTime() - slot.lateBy * 60_000;
-        rec.sent = [...rec.sent, slot.id].slice(-40);
-        const base = { at: now.getTime(), kind: slot.kind, gymDate: slot.gymDate };
-        // Too late to be useful (the cron didn't run in time): log it so it doesn't vanish silently,
-        // unless it was due before this phone signed up.
-        if (slot.lateBy >= CATCH_UP_MIN) {
-          if (slotTime >= rec.createdAt) addLog(rec, { ...base, at: slotTime, outcome: 'missed' });
-          skipped++;
-          continue;
-        }
-        // Already trained that day (the app says so): no nagging.
-        if (slot.kind !== 'plan' && rec.personalise && rec.context?.lastWorkoutDate === slot.gymDate) {
-          addLog(rec, { ...base, outcome: 'trained' });
-          skipped++;
-          continue;
-        }
-        const { result, title, body, source } = await deliver(env, rec, slot, push);
-        if (result.gone) {
-          gone = true;
-          break;
-        }
-        addLog(rec, { ...base, outcome: result.ok ? 'sent' : 'failed', status: result.status, title, body, source });
-        if (result.ok) {
-          sent++;
-          rec.recent = [...rec.recent, body].slice(-15);
-        }
+      try {
+        await runRecord(env, name, now, push, n);
+      } catch (e) {
+        console.error('reminder record failed', name, e);
+        n.errors++;
       }
-      if (gone) {
-        // The phone unsubscribed or the browser data was cleared: forget it.
-        await env.REMINDERS.delete(name);
-        removed++;
-        continue;
-      }
-      rec.updatedAt = Date.now();
-      await env.REMINDERS.put(name, JSON.stringify(rec));
     }
     cursor = page.list_complete ? undefined : page.cursor;
   } while (cursor);
-  return { sent, skipped, removed };
+  return n;
 }
 
 // ---------- HTTP API ----------
@@ -324,6 +344,4 @@ export default {
   fetch: (req: Request, env: Env) => handleRequest(req, env),
   scheduled: (_event: unknown, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) => ctx.waitUntil(runCron(env, new Date())),
 };
-
-
 

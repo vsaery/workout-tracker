@@ -26,7 +26,7 @@ export async function setDriveState(db: WorkoutDB, state: DriveState): Promise<v
 }
 
 /** FNV-1a hash of the data (not the export time). */
-export function fingerprint(b: BackupFile): string {
+export function fingerprint(b: Pick<BackupFile, 'sessions' | 'templates' | 'profile'>): string {
   const s = JSON.stringify([b.sessions, b.templates, b.profile ?? null]);
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) {

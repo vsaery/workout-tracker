@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Activity, ArrowRight, Bike, Check, ChevronDown, ChevronUp, Footprints, Plus, Timer, Trophy } from 'lucide-react';
-import { bestsOf, isSetFilled, normalizeName, prSets, setSummary, type HistoryPoint, type LibraryItem } from '../lib/calc';
+import { addToBests, isSetFilled, normalizeName, prSets, setSummary, type Bests, type HistoryPoint, type LibraryItem } from '../lib/calc';
 import { bodyProgress, cardioDone, entryProgress, isEntryComplete, type Progress } from '../lib/insights';
 import { newId } from '../lib/ids';
 import type { CardioEntry, Session, SessionBody, StrengthEntry, WarmupExercise } from '../types';
@@ -179,28 +179,31 @@ export function SessionEditor({
     return library.filter((i) => !onDay.has(i.key));
   }, [library, body]);
 
-  // History of every exercise on days before this one, keyed by normalized name.
+  // For every exercise on days before this one (keyed by normalized name): its latest entry and best numbers.
   const history = useMemo(() => {
-    const map = new Map<string, HistoryPoint[]>();
+    const map = new Map<string, { last: HistoryPoint; bests: Bests }>();
     if (!date || !sessions) return map;
     const earlier = sessions.filter((s) => s.date < date).sort((a, b) => a.date.localeCompare(b.date));
     for (const s of earlier) {
       for (const e of strengthAll(s)) {
         if (!e.sets.some(isSetFilled)) continue;
         const k = normalizeName(e.name);
-        if (k) map.set(k, [...(map.get(k) ?? []), { date: s.date, entry: e }]);
+        if (!k) continue;
+        const h = map.get(k);
+        const last = { date: s.date, entry: e };
+        if (h) {
+          h.last = last;
+          addToBests(h.bests, e);
+        } else map.set(k, { last, bests: addToBests({}, e) });
       }
     }
     return map;
   }, [date, sessions]);
 
-  const lastOf = (e: StrengthEntry) => {
-    const h = history.get(normalizeName(e.name));
-    return h?.[h.length - 1];
-  };
+  const lastOf = (e: StrengthEntry) => history.get(normalizeName(e.name))?.last;
   const prsOf = (e: StrengthEntry) => {
-    const h = history.get(normalizeName(e.name)) ?? [];
-    return prSets(e, bestsOf(h), h.length > 0);
+    const h = history.get(normalizeName(e.name));
+    return prSets(e, h?.bests ?? {}, h !== undefined);
   };
 
   const w = body.warmup;

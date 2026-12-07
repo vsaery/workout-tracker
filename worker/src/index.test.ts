@@ -100,7 +100,7 @@ describe('cron', () => {
     const { id } = await register(env);
     const push = vi.fn(async () => ok());
     // Monday 7 Dec 2026, 18:00 IST = 12:30Z → the 30-minute reminder.
-    expect(await runCron(env, new Date('2026-12-07T12:30:00Z'), push)).toEqual({ sent: 1, skipped: 0, removed: 0 });
+    expect(await runCron(env, new Date('2026-12-07T12:30:00Z'), push)).toEqual({ sent: 1, skipped: 0, removed: 0, errors: 0 });
     const [, payload, , ttl] = push.mock.calls[0] as unknown as [unknown, { title: string; body: string; url: string }, unknown, number];
     expect(payload.title).toBe('Leg day in 30 min');
     expect(payload.url).toBe('#/');
@@ -136,7 +136,7 @@ describe('cron', () => {
     env.REMINDERS.data.set(`r:${id}`, JSON.stringify({ ...r, createdAt: Date.parse('2026-12-07T00:00:00Z') }));
     const push = vi.fn(async () => ok());
     // No cron run between 18:00 and 18:17 IST: the 30-minute reminder is too late to send, the 15-minute one goes out.
-    expect(await runCron(env, new Date('2026-12-07T12:47:00Z'), push)).toEqual({ sent: 1, skipped: 1, removed: 0 });
+    expect(await runCron(env, new Date('2026-12-07T12:47:00Z'), push)).toEqual({ sent: 1, skipped: 1, removed: 0, errors: 0 });
     const payload = (push.mock.calls[0] as unknown as [unknown, { title: string; tag: string }])[1];
     expect(payload.title).toBe('Leg day in 15 min');
     // Each reminder is its own notification instead of replacing the previous one.
@@ -160,6 +160,29 @@ describe('cron', () => {
     await call(env, 'PUT', `/reminders/${id}`, { context: { lastWorkoutDate: '2026-12-07' } }, secret);
     await runCron(env, new Date('2026-12-07T12:45:00Z'), vi.fn(async () => ok()));
     expect((rec(env, id).log ?? []).map((e) => `${e.kind}:${e.outcome}:${e.status ?? ''}`)).toEqual(['gym-30:failed:403', 'gym-15:trained:']);
+  });
+
+  it('keeps going when one phone fails, and retries a push that hit a network error', async () => {
+    const env = makeEnv();
+    env.REMINDERS.data.set('r:broken', '{not json');
+    const a = await register(env);
+    const b = await register(env);
+    let calls = 0;
+    // The first phone's push throws (network error); the second phone still gets its reminder.
+    const flaky = vi.fn(async () => {
+      calls++;
+      if (calls === 1) throw new TypeError('fetch failed');
+      return ok();
+    });
+    const first = await runCron(env, new Date('2026-12-07T12:30:00Z'), flaky);
+    expect(first).toMatchObject({ sent: 1, errors: 2 }); // the broken record + the failed push
+    const failed = [a, b].find(({ id }) => (rec(env, id).log ?? []).length === 0)!;
+    expect(rec(env, failed.id).sent).toEqual([]);
+    // Next run (still within the catch-up window): the failed one is sent, the other not again.
+    const second = await runCron(env, new Date('2026-12-07T12:35:00Z'), vi.fn(async () => ok()));
+    expect(second).toMatchObject({ sent: 1, errors: 1 });
+    expect(rec(env, a.id).log?.map((e) => e.outcome)).toEqual(['sent']);
+    expect(rec(env, b.id).log?.map((e) => e.outcome)).toEqual(['sent']);
   });
 
   it('forgets phones whose subscription is gone', async () => {

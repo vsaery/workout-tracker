@@ -15,15 +15,33 @@ import {
   useDriveState,
   useDriveStatus,
 } from '../driveSync';
+import { useData } from '../data';
 import { go } from '../hooks';
-import { createBackup, type BackupFile } from '../lib/backup';
+import { PROFILE_KEY, type BackupFile } from '../lib/backup';
 import { formatDateShort, toDateKey } from '../lib/dates';
 import { fingerprint, type DriveBackupInfo } from '../lib/driveBackup';
 import { preloadGoogle } from '../lib/googleAuth';
+import type { Profile } from '../types';
 
-/** Fingerprint of the current data; changes whenever anything is edited. */
-function useDataFingerprint(): string | undefined {
-  return useLiveQuery(async () => fingerprint(await createBackup(db)), []);
+/**
+ * Fingerprint of the current data (same as a backup file's); changes whenever anything is edited.
+ * Only worked out while Drive is connected, from the app's shared data, a second after the last change
+ * (it hashes everything, so it shouldn't run on every tap).
+ */
+function useDataFingerprint(on: boolean): string | undefined {
+  const { sessions, templates } = useData();
+  // Wrapped so "no profile yet" ({ value: undefined }) differs from "still loading" (undefined).
+  const profile = useLiveQuery(async () => ({ value: (await db.meta.get(PROFILE_KEY))?.value as Profile | undefined }), []);
+  const [fp, setFp] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    if (!on || !sessions || !templates || !profile) {
+      setFp(undefined);
+      return;
+    }
+    const t = window.setTimeout(() => setFp(fingerprint({ sessions, templates, profile: profile.value })), 1000);
+    return () => window.clearTimeout(t);
+  }, [on, sessions, templates, profile]);
+  return fp;
 }
 
 const describe = (b: BackupFile) =>
@@ -39,8 +57,8 @@ async function confirmAndRestore(backup: BackupFile): Promise<boolean> {
 /** App-level: backs up silently a little after changes, every few minutes, and when the app is hidden. */
 export function DriveAutoBackup() {
   const state = useDriveState();
-  const fp = useDataFingerprint();
   const on = driveEnabled() && !!state?.connected;
+  const fp = useDataFingerprint(on);
 
   useEffect(() => {
     if (!on) return;
@@ -68,9 +86,9 @@ export function DriveAutoBackup() {
 /** One row under the day's log: backup state, with a one-tap backup when needed. */
 export function DriveStatusLine() {
   const state = useDriveState();
-  const fp = useDataFingerprint();
   const { busy, error } = useDriveStatus();
   const connected = driveEnabled() && !!state?.connected;
+  const fp = useDataFingerprint(connected);
   const synced = connected && fp !== undefined && fp === state?.fingerprint;
   return (
     <div className="card flat">

@@ -1,6 +1,6 @@
 import type { CardioEntry, Session, SessionBody, StrengthEntry, Template, WarmupExercise } from '../types';
 import {
-  bestsOf,
+  addToBests,
   entryStats,
   formatDuration,
   formatKg,
@@ -8,6 +8,7 @@ import {
   normalizeName,
   prSets,
   setIsDone,
+  type Bests,
   type HistoryPoint,
 } from './calc';
 import { parseDateKey, toDateKey } from './dates';
@@ -116,14 +117,15 @@ export function bestLabel(entry: StrengthEntry): string {
 /** Every exercise entry that set a PR against earlier days, oldest first. */
 export function prTimeline(sessions: Session[]): PrEvent[] {
   const out: PrEvent[] = [];
-  const seen = new Map<string, HistoryPoint[]>();
+  // Running bests per exercise from the days so far (one pass, not a re-scan per entry).
+  const bests = new Map<string, Bests>();
   for (const s of [...sessions].sort((a, b) => a.date.localeCompare(b.date))) {
     for (const e of [...s.workout.exercises, ...s.cooldown.core]) {
       const key = normalizeName(e.name);
       if (!key || !e.sets.some(isSetFilled)) continue;
-      const prev = seen.get(key) ?? [];
-      if (prSets(e, bestsOf(prev), prev.length > 0).size > 0) out.push({ date: s.date, key, name: e.name.trim(), label: bestLabel(e) });
-      seen.set(key, [...prev, { date: s.date, entry: e }]);
+      const prev = bests.get(key);
+      if (prSets(e, prev ?? {}, prev !== undefined).size > 0) out.push({ date: s.date, key, name: e.name.trim(), label: bestLabel(e) });
+      bests.set(key, addToBests(prev ?? {}, e));
     }
   }
   return out;

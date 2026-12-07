@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeft, Search, Trophy } from 'lucide-react';
 import { go, useSessions } from '../hooks';
-import { bestsOf, entryStats, exerciseHistory, formatDuration, formatKg, isSetFilled, normalizeName, prSets, setSummary, type Bests, type HistoryPoint } from '../lib/calc';
+import { addToBests, bestsOf, entryStats, exerciseHistory, formatDuration, formatKg, isSetFilled, normalizeName, prSets, setSummary, type Bests, type HistoryPoint } from '../lib/calc';
 import { formatDateShort, todayKey } from '../lib/dates';
 import { avgRpe, daysAgoKey, prTimeline } from '../lib/insights';
 import { LineChart, Sparkline, type ChartPoint } from '../components/LineChart';
@@ -144,8 +144,10 @@ export function ExerciseProgressScreen({ exerciseKey }: { exerciseKey: string })
   // PR flags per session (against the days before it).
   const prDates = useMemo(() => {
     const out = new Set<string>();
+    const running: Bests = {};
     history.forEach((p, i) => {
-      if (i > 0 && prSets(p.entry, bestsOf(history.slice(0, i)), true).size > 0) out.add(p.date);
+      if (i > 0 && prSets(p.entry, running, true).size > 0) out.add(p.date);
+      addToBests(running, p.entry);
     });
     return out;
   }, [history]);

@@ -312,16 +312,20 @@ export interface Bests {
 const maxOpt = (a: number | undefined, b: number | undefined) =>
   a === undefined ? b : b === undefined ? a : Math.max(a, b);
 
+/** Folds one more entry into running bests (changes and returns `b`), so history is walked once. */
+export function addToBests(b: Bests, entry: StrengthEntry): Bests {
+  const st = entryStats(entry);
+  b.topWeight = maxOpt(b.topWeight, st.topWeight);
+  b.bestE1rm = maxOpt(b.bestE1rm, st.bestE1rm);
+  b.maxReps = maxOpt(b.maxReps, st.maxReps);
+  b.maxDuration = maxOpt(b.maxDuration, st.maxDuration);
+  b.maxVolume = maxOpt(b.maxVolume, st.volume > 0 ? st.volume : undefined);
+  return b;
+}
+
 export function bestsOf(points: HistoryPoint[]): Bests {
   const b: Bests = {};
-  for (const p of points) {
-    const st = entryStats(p.entry);
-    b.topWeight = maxOpt(b.topWeight, st.topWeight);
-    b.bestE1rm = maxOpt(b.bestE1rm, st.bestE1rm);
-    b.maxReps = maxOpt(b.maxReps, st.maxReps);
-    b.maxDuration = maxOpt(b.maxDuration, st.maxDuration);
-    b.maxVolume = maxOpt(b.maxVolume, st.volume > 0 ? st.volume : undefined);
-  }
+  for (const p of points) addToBests(b, p.entry);
   return b;
 }
 
