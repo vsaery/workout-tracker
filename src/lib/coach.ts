@@ -9,8 +9,8 @@ import type {
   SetEntry,
   StrengthEntry,
 } from '../types';
-import { entryStats, exerciseHistory, formatDuration, formatKg, isSetFilled, normalizeName, setSummary } from './calc';
-import { parseDateKey, toDateKey } from './dates';
+import { entryStats, exerciseHistory, formatDuration, formatKg, isSetFilled, normalizeName, setSummary, strengthEntries } from './calc';
+import { addDays, parseDateKey } from './dates';
 import { newId } from './ids';
 
 export const GOAL_LABELS: Record<Goal, string> = {
@@ -106,7 +106,7 @@ function profileBlock(p: Profile): string {
 function trendBlock(sessions: Session[]): string {
   const names = new Map<string, string>();
   for (const s of sessions)
-    for (const e of [...s.workout.exercises, ...s.cooldown.core])
+    for (const e of strengthEntries(s))
       if (e.name.trim() && e.sets.some(isSetFilled)) names.set(normalizeName(e.name), e.name.trim());
   const lines: string[] = [];
   for (const [key, name] of names) {
@@ -156,9 +156,7 @@ export interface PromptOptions {
 
 /** The message shared to the Claude app: profile, recent training and how to reply with routines. */
 export function buildCoachPrompt(profile: Profile, allSessions: Session[], opts: PromptOptions): string {
-  const start = parseDateKey(opts.today);
-  start.setDate(start.getDate() - opts.weeks * 7);
-  const from = toDateKey(start);
+  const from = addDays(opts.today, -opts.weeks * 7);
   const sessions = allSessions
     .filter((s) => s.date >= from && s.date <= opts.today)
     .sort((a, b) => a.date.localeCompare(b.date));

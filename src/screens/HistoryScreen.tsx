@@ -112,7 +112,7 @@ export function HistoryScreen() {
                       {routine && <span className="chip accent">{routine}</span>}
                       {pr && <span className="chip pr">{pr} PR</span>}
                     </span>
-                    <span className="li-sub" style={{ display: 'block' }}>
+                    <span className="li-sub">
                       {[strength && count(strength, 'exercise'), filledSetCount(s) && count(filledSetCount(s), 'set'), cardio && `${cardio} cardio`]
                         .filter(Boolean)
                         .join(' · ') || 'Notes only'}

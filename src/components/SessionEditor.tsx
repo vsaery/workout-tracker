@@ -1,18 +1,16 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Activity, ArrowRight, Bike, Check, ChevronDown, ChevronUp, Footprints, Plus, Timer, Trophy } from 'lucide-react';
-import { addToBests, isSetFilled, normalizeName, prSets, setSummary, type Bests, type HistoryPoint, type LibraryItem } from '../lib/calc';
-import { bodyProgress, cardioDone, entryProgress, isEntryComplete, type Progress } from '../lib/insights';
+import { addToBests, isSetFilled, normalizeName, prSets, setSummary, strengthEntries, type Bests, type HistoryPoint, type LibraryItem } from '../lib/calc';
+import { bodyProgress, cardioDone, entryProgress, isEntryComplete } from '../lib/insights';
 import { newId } from '../lib/ids';
 import type { CardioEntry, Session, SessionBody, StrengthEntry, WarmupExercise } from '../types';
 import { CardioCard, cardioSummary, cardioTitle } from './CardioCard';
 import { Sheet } from './Sheet';
 import { StrengthCard } from './StrengthCard';
 import { WarmupRow } from './WarmupRow';
+import { type OpenState, resolveOpen, sectionOf } from './Stepper';
 
 type WithId = { id: string };
-export type SectionId = 'warmup' | 'workout' | 'core';
-/** Which item is expanded: an item id, 'warmup' for the warm-up group, null for none, undefined for automatic. */
-export type OpenState = string | null | undefined;
 
 const replace = <T extends WithId>(list: T[], item: T) => list.map((x) => (x.id === item.id ? item : x));
 const remove = <T extends WithId>(list: T[], id: string) => list.filter((x) => x.id !== id);
@@ -46,60 +44,6 @@ export const newStrength = (): StrengthEntry => ({
   sets: [{ id: newId(), done: false }],
 });
 
-const strengthAll = (b: SessionBody) => [...b.workout.exercises, ...b.cooldown.core];
-
-/** The expanded item: the chosen one, or by default the first exercise not yet finished. */
-export function resolveOpen(b: SessionBody, open: OpenState): string | null {
-  if (open !== undefined) return open;
-  return strengthAll(b).find((e) => !isEntryComplete(e))?.id ?? null;
-}
-
-export function sectionOf(b: SessionBody, id: string | null): SectionId | null {
-  if (!id) return null;
-  if (id === 'warmup' || b.warmup.cardio.some((x) => x.id === id) || b.warmup.exercises.some((x) => x.id === id)) return 'warmup';
-  if (b.workout.exercises.some((x) => x.id === id)) return 'workout';
-  return 'core';
-}
-
-/** Item to open when jumping to a section. */
-export function firstInSection(b: SessionBody, s: SectionId): string | null {
-  if (s === 'warmup') return 'warmup';
-  const list = s === 'workout' ? b.workout.exercises : b.cooldown.core;
-  const pick = list.find((e) => !isEntryComplete(e)) ?? list[0];
-  return pick?.id ?? (s === 'core' ? b.cooldown.cardio[0]?.id ?? null : null);
-}
-
-const fraction = (p: Progress) => (p.total ? `${p.done}/${p.total}` : '–');
-
-/** Pinned section progress (Warm up / Workout / Core); tap to jump. */
-export function Stepper({ body, openId, onJump }: { body: SessionBody; openId: string | null; onJump: (s: SectionId) => void }) {
-  const p = bodyProgress(body);
-  const current = sectionOf(body, openId);
-  const ex = body.workout.exercises;
-  const idx = ex.findIndex((e) => e.id === openId);
-  const workoutLabel =
-    idx >= 0 ? `${idx + 1}/${ex.length} · ${fraction(entryProgress(ex[idx]))} sets` : p.workout.total ? `${fraction(p.workout)} sets` : '–';
-  const steps: { id: SectionId; title: string; label: string; prog: Progress }[] = [
-    { id: 'warmup', title: 'Warm up', label: fraction(p.warmup), prog: p.warmup },
-    { id: 'workout', title: 'Workout', label: workoutLabel, prog: p.workout },
-    { id: 'core', title: 'Core', label: fraction(p.core), prog: p.core },
-  ];
-  return (
-    <nav className="stepper" aria-label="Sections">
-      {steps.map((s) => {
-        const done = s.prog.total > 0 && s.prog.done === s.prog.total;
-        return (
-          <button key={s.id} type="button" className={'step' + (current === s.id ? ' on' : '') + (done ? ' done' : '')} onClick={() => onJump(s.id)}>
-            <b>{s.title}</b>
-            <span>{s.label}</span>
-            <i className="bar" style={{ width: s.prog.total ? `${(100 * s.prog.done) / s.prog.total}%` : 0 }} />
-          </button>
-        );
-      })}
-    </nav>
-  );
-}
-
 const RPE_HINT: Record<number, string> = { 1: 'very easy', 5: 'easy', 6: '4+ left', 7: '3 left', 8: '2 left', 9: '1 left', 10: 'max' };
 
 function Row({ badge, done, title, sub, end, onClick, label }: { badge: ReactNode; done?: boolean; title: string; sub: string; end?: ReactNode; onClick: () => void; label: string }) {
@@ -107,10 +51,10 @@ function Row({ badge, done, title, sub, end, onClick, label }: { badge: ReactNod
     <button type="button" className="li" onClick={onClick} aria-label={label}>
       <span className={'badge-no' + (done ? ' done' : '')}>{done ? <Check size={16} /> : badge}</span>
       <span className="grow">
-        <span className="li-title" style={{ display: 'block' }}>
+        <span className="li-title">
           {title}
         </span>
-        <span className="li-sub num-font" style={{ display: 'block' }}>
+        <span className="li-sub num-font">
           {sub}
         </span>
       </span>
@@ -185,7 +129,7 @@ export function SessionEditor({
     if (!date || !sessions) return map;
     const earlier = sessions.filter((s) => s.date < date).sort((a, b) => a.date.localeCompare(b.date));
     for (const s of earlier) {
-      for (const e of strengthAll(s)) {
+      for (const e of strengthEntries(s)) {
         if (!e.sets.some(isSetFilled)) continue;
         const k = normalizeName(e.name);
         if (!k) continue;
@@ -221,7 +165,7 @@ export function SessionEditor({
   const confirmStrength = (e: StrengthEntry) => () =>
     !e.sets.some(isSetFilled) || window.confirm(`Delete ${e.name.trim() || 'this exercise'} and its sets?`);
 
-  const all = strengthAll(body);
+  const all = strengthEntries(body);
   const nextAfter = (id: string) => {
     const i = all.findIndex((e) => e.id === id);
     return all.slice(i + 1).find((e) => !isEntryComplete(e));

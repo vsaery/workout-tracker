@@ -21,10 +21,10 @@ function Switch({ on, icon, title, sub, onClick, disabled }: { on: boolean; icon
     <button type="button" className="gi" role="switch" aria-checked={on} onClick={onClick} disabled={disabled}>
       <span className="ic">{icon}</span>
       <span className="grow">
-        <span className="li-title" style={{ display: 'block' }}>
+        <span className="li-title">
           {title}
         </span>
-        <span className="li-sub wrap" style={{ display: 'block' }}>
+        <span className="li-sub wrap">
           {sub}
         </span>
       </span>
@@ -236,11 +236,11 @@ export function ReminderLog() {
             return (
               <div className="gi reminder-log" key={`${e.at}-${e.kind}-${i}`}>
                 <span className="grow">
-                  <span className="li-sub" style={{ display: 'block' }}>
+                  <span className="li-sub">
                     {when(e.at)} · {KIND_LABEL[e.kind]}
                   </span>
                   {e.body ? (
-                    <span className="li-sub wrap log-body" style={{ display: 'block' }}>
+                    <span className="li-sub wrap log-body">
                       <b>{e.title}</b> {e.body}
                     </span>
                   ) : null}

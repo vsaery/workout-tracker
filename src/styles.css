@@ -503,6 +503,7 @@ button.chip {
 }
 
 .li-title {
+  display: block;
   font-weight: 600;
   font-size: 15px;
   overflow: hidden;
@@ -511,6 +512,7 @@ button.chip {
 }
 
 .li-sub {
+  display: block;
   font-size: 12.5px;
   color: var(--muted);
   overflow: hidden;

@@ -145,8 +145,11 @@ export function setIsDone(s: SetEntry): boolean {
   return s.done ?? isSetFilled(s);
 }
 
+/** A day's or routine's strength entries: workout exercises, then core. */
+export const strengthEntries = (b: SessionBody): StrengthEntry[] => [...b.workout.exercises, ...b.cooldown.core];
+
 export function bodyHeadline(b: SessionBody): string {
-  const names = [...b.workout.exercises, ...b.cooldown.core].map((e) => e.name).filter(Boolean);
+  const names = strengthEntries(b).map((e) => e.name).filter(Boolean);
   if (names.length === 0) {
     const cardio = b.warmup.cardio.length + b.cooldown.cardio.length;
     return cardio > 0 ? 'Cardio' : b.warmup.exercises.length > 0 ? 'Warm-up' : 'Notes only';
@@ -254,7 +257,7 @@ export interface HistoryPoint {
 export function exerciseHistory(sessions: Session[], key: string): HistoryPoint[] {
   const out: HistoryPoint[] = [];
   for (const s of sessions) {
-    for (const e of [...s.workout.exercises, ...s.cooldown.core]) {
+    for (const e of strengthEntries(s)) {
       if (normalizeName(e.name) === key && e.sets.some(isSetFilled)) out.push({ date: s.date, entry: e });
     }
   }

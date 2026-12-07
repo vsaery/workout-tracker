@@ -4,7 +4,8 @@ import { DataProvider } from './data';
 import { go, useHashRoute } from './hooks';
 import { instance, useInstanceState } from './instance';
 import { isDateKey, todayKey } from './lib/dates';
-import { CoachScreen, ImportScreen } from './screens/CoachScreen';
+import { CoachScreen } from './screens/CoachScreen';
+import { ImportScreen } from './screens/ImportScreen';
 import { UpdateBanner } from './components/UpdateBanner';
 import { DriveAutoBackup } from './components/DriveUI';
 import { ReminderSync } from './components/RemindersUI';
@@ -12,7 +13,8 @@ import { SessionScreen } from './screens/SessionScreen';
 import { HistoryScreen } from './screens/HistoryScreen';
 import { ExerciseProgressScreen, ProgressScreen } from './screens/ProgressScreen';
 import { RoutineEditScreen, RoutinesScreen } from './screens/RoutinesScreen';
-import { isSettingsPage, SettingsScreen } from './screens/SettingsScreen';
+import { isSettingsPage } from './screens/settings/common';
+import { SettingsScreen } from './screens/settings/SettingsScreen';
 
 type Tab = 'today' | 'history' | 'progress' | 'routines' | 'coach';
 

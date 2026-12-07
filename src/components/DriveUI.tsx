@@ -193,10 +193,10 @@ export function DriveRows() {
           <HardDriveUpload size={20} />
         </span>
         <span className="grow">
-          <span className="li-title" style={{ display: 'block' }}>
+          <span className="li-title">
             Google Drive backup
           </span>
-          <span className="li-sub" style={{ display: 'block' }}>
+          <span className="li-sub">
             {busy && !connected
               ? 'Connecting…'
               : connected

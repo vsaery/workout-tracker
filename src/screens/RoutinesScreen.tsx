@@ -5,7 +5,8 @@ import { go, useAutosave, useLibrary, useSessions, useTemplates } from '../hooks
 import { cloneBody, emptyBody, isBodyEmpty } from '../lib/calc';
 import { formatDateShort, todayKey } from '../lib/dates';
 import { exerciseNames, nextRoutine, routineLastDone } from '../lib/insights';
-import { SessionEditor, type OpenState } from '../components/SessionEditor';
+import { SessionEditor } from '../components/SessionEditor';
+import type { OpenState } from '../components/Stepper';
 import type { Template } from '../types';
 
 /** Copies a routine into today, asking first if today already has a workout. */

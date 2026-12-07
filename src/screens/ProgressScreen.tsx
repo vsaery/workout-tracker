@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeft, Search, Trophy } from 'lucide-react';
 import { go, useSessions } from '../hooks';
-import { addToBests, bestsOf, entryStats, exerciseHistory, formatDuration, formatKg, isSetFilled, normalizeName, prSets, setSummary, type Bests, type HistoryPoint } from '../lib/calc';
-import { formatDateShort, todayKey } from '../lib/dates';
-import { avgRpe, daysAgoKey, prTimeline } from '../lib/insights';
+import { addToBests, bestsOf, entryStats, exerciseHistory, formatDuration, formatKg, isSetFilled, normalizeName, prSets, setSummary, strengthEntries, type Bests, type HistoryPoint } from '../lib/calc';
+import { addDays, formatDateShort, todayKey } from '../lib/dates';
+import { avgRpe, prTimeline } from '../lib/insights';
 import { LineChart, Sparkline, type ChartPoint } from '../components/LineChart';
 import type { Session } from '../types';
 
@@ -18,7 +18,7 @@ interface ExerciseRow {
 function exerciseRows(sessions: Session[]): ExerciseRow[] {
   const keys = new Map<string, string>();
   for (const s of [...sessions].sort((a, b) => a.date.localeCompare(b.date))) {
-    for (const e of [...s.workout.exercises, ...s.cooldown.core]) {
+    for (const e of strengthEntries(s)) {
       const k = normalizeName(e.name);
       if (k && e.sets.some(isSetFilled)) keys.set(k, e.name.trim());
     }
@@ -50,7 +50,7 @@ export function ProgressScreen() {
   const today = todayKey();
   const rows = useMemo(() => (sessions ? exerciseRows(sessions) : []), [sessions]);
   const prs = useMemo(() => {
-    const cutoff = daysAgoKey(today, 30);
+    const cutoff = addDays(today, -30);
     return prTimeline(sessions ?? []).filter((e) => e.date >= cutoff).reverse();
   }, [sessions, today]);
   const filtered = rows
@@ -109,10 +109,10 @@ export function ProgressScreen() {
             return (
               <button key={r.key} type="button" className="li" onClick={() => go('/progress/' + encodeURIComponent(r.key))}>
                 <span className="grow">
-                  <span className="li-title" style={{ display: 'block' }}>
+                  <span className="li-title">
                     {r.name}
                   </span>
-                  <span className="li-sub" style={{ display: 'block' }}>
+                  <span className="li-sub">
                     {count(r.history.length, 'session')} · {formatDateShort(r.history[r.history.length - 1].date)}
                   </span>
                 </span>
@@ -171,7 +171,7 @@ export function ExerciseProgressScreen({ exerciseKey }: { exerciseKey: string })
   const shown = sel !== null && sel < points.length ? sel : points.length - 1;
   const cur = points[shown];
   // Change over the 4 weeks up to the selected point.
-  const from = cur && points.find((p) => p.date >= daysAgoKey(cur.date, 28));
+  const from = cur && points.find((p) => p.date >= addDays(cur.date, -28));
   const delta = cur && from && from !== cur ? cur.value - from.value : 0;
 
   const options: { value: Metric; label: string }[] = weighted
@@ -270,7 +270,7 @@ export function ExerciseProgressScreen({ exerciseKey }: { exerciseKey: string })
               {[...history].reverse().map((p) => (
                 <button key={p.date + p.entry.id} type="button" className="li" onClick={() => go(p.date === today ? '/' : '/day/' + p.date)}>
                   <span className="grow">
-                    <span className="li-title" style={{ display: 'block' }}>
+                    <span className="li-title">
                       {formatDateShort(p.date)}
                       {prDates.has(p.date) && (
                         <span className="chip pr" style={{ marginLeft: 6 }}>
@@ -278,7 +278,7 @@ export function ExerciseProgressScreen({ exerciseKey }: { exerciseKey: string })
                         </span>
                       )}
                     </span>
-                    <span className="li-sub num-font" style={{ display: 'block' }}>
+                    <span className="li-sub num-font">
                       {setSummary(p.entry)}
                     </span>
                   </span>

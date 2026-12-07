@@ -185,6 +185,39 @@ describe('cron', () => {
     expect(rec(env, b.id).log?.map((e) => e.outcome)).toEqual(['sent']);
   });
 
+  it('keeps settings the phone changed while a reminder was being sent', async () => {
+    const env = makeEnv();
+    const { id, secret } = await register(env);
+    // While the push is in flight, the phone moves its gym time.
+    const push = vi.fn(async () => {
+      await call(env, 'PUT', `/reminders/${id}`, { schedule: { ...schedule, gymTime: '07:00' } }, secret);
+      return ok();
+    });
+    expect((await runCron(env, new Date('2026-12-07T12:30:00Z'), push)).sent).toBe(1);
+    expect(rec(env, id).schedule.gymTime).toBe('07:00'); // not overwritten by the cron's copy
+    expect(rec(env, id).sent).toEqual(['2026-12-07:gym-30']); // and the cron's part is saved
+  });
+
+  it('does not bring back a phone that turned reminders off while a reminder was being sent', async () => {
+    const env = makeEnv();
+    const { id, secret } = await register(env);
+    const push = vi.fn(async () => {
+      await call(env, 'DELETE', `/reminders/${id}`, undefined, secret);
+      return ok();
+    });
+    await runCron(env, new Date('2026-12-07T12:30:00Z'), push);
+    expect(env.REMINDERS.data.size).toBe(0);
+  });
+
+  it('answers 400 for a malformed endpoint and 500 (not 400) for its own errors', async () => {
+    const env = makeEnv();
+    expect((await call(env, 'POST', '/reminders', { subscription: { ...subscription, endpoint: 'not a url' }, schedule })).status).toBe(400);
+    const broken = { ...env, REMINDERS: { ...env.REMINDERS, list: async () => { throw new TypeError('kv down'); } } };
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect((await call(broken, 'POST', '/reminders', { subscription, schedule })).status).toBe(500);
+    quiet.mockRestore();
+  });
+
   it('forgets phones whose subscription is gone', async () => {
     const env = makeEnv();
     await register(env);

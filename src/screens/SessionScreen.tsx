@@ -5,21 +5,16 @@ import { db, getMeta } from '../db';
 import { go, useAutosave, useLibrary, useSessions, useTemplates } from '../hooks';
 import { LAST_BACKUP_KEY } from '../lib/backup';
 import { bodyHeadline, bodyOf, cloneBody, emptyBody, isBodyEmpty } from '../lib/calc';
-import { daysBetween, formatDateShort, parseDateKey, toDateKey, todayKey } from '../lib/dates';
+import { addDays, daysBetween, formatDateShort, parseDateKey, toDateKey, todayKey } from '../lib/dates';
 import { exerciseNames, nextRoutine, routineLastDone, routineOf } from '../lib/insights';
-import { firstInSection, newStrength, resolveOpen, SessionEditor, Stepper, type OpenState, type SectionId } from '../components/SessionEditor';
+import { newStrength, SessionEditor } from '../components/SessionEditor';
+import { firstInSection, resolveOpen, Stepper, type OpenState, type SectionId } from '../components/Stepper';
 import { DriveRestoreCard, DriveStatusLine } from '../components/DriveUI';
 import { Sheet } from '../components/Sheet';
 import { newId } from '../lib/ids';
 import { loadSession } from '../lib/loadSession';
 import { useDriveState } from '../driveSync';
 import type { Session, SessionBody, Template } from '../types';
-
-function shiftDay(date: string, delta: number) {
-  const d = parseDateKey(date);
-  d.setDate(d.getDate() + delta);
-  return toDateKey(d);
-}
 
 const weekdayDate = (date: string) => parseDateKey(date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 const count = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -35,8 +30,13 @@ function StartPanel({
   date: string;
   onStart: (b: SessionBody) => void;
 }) {
-  const next = useMemo(() => nextRoutine(sessions, templates), [sessions, templates]);
   const lastDone = useMemo(() => routineLastDone(sessions, templates), [sessions, templates]);
+  const next = useMemo(() => nextRoutine(sessions, templates, lastDone), [sessions, templates, lastDone]);
+  const nextNames = next ? exerciseNames(next.body) : [];
+  const lastLabel = (t: Template) => {
+    const d = lastDone.get(t.name);
+    return d ? formatDateShort(d) : undefined;
+  };
   const past = sessions.filter((s) => s.date !== date).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
   const others = templates.filter((t) => t !== next);
   const startRoutine = (t: Template) => onStart({ ...cloneBody(t.body, { keepNotes: true }), routine: t.name });
@@ -59,18 +59,18 @@ function StartPanel({
           <div>
             <div className="h1">{next.name}</div>
             <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>
-              {[lastDone.get(next.name) ? `Last done ${formatDateShort(lastDone.get(next.name)!)}` : 'Not done yet', count(exerciseNames(next.body).length, 'exercise')].join(' · ')}
+              {[lastLabel(next) ? `Last done ${lastLabel(next)}` : 'Not done yet', count(nextNames.length, 'exercise')].join(' · ')}
             </div>
           </div>
           <div className="chip-list">
-            {exerciseNames(next.body)
+            {nextNames
               .slice(0, 4)
               .map((n) => (
                 <span key={n} className="chip">
                   {n}
                 </span>
               ))}
-            {exerciseNames(next.body).length > 4 && <span className="chip">+{exerciseNames(next.body).length - 4}</span>}
+            {nextNames.length > 4 && <span className="chip">+{nextNames.length - 4}</span>}
           </div>
           <button type="button" className="btn accent" onClick={() => startRoutine(next)}>
             <Play size={16} /> Start {next.name}
@@ -87,7 +87,7 @@ function StartPanel({
                 <b>{t.name}</b>
                 <span>
                   {count(exerciseNames(t.body).length, 'exercise')}
-                  {lastDone.get(t.name) ? ` · ${formatDateShort(lastDone.get(t.name)!)}` : ''}
+                  {lastLabel(t) ? ` · ${lastLabel(t)}` : ''}
                 </span>
               </button>
             ))}
@@ -102,10 +102,10 @@ function StartPanel({
             {past.map((s) => (
               <button key={s.date} type="button" className="li" onClick={() => onStart({ ...cloneBody(s), routine: routineOf(s, templates) })}>
                 <span className="grow">
-                  <span className="li-title" style={{ display: 'block' }}>
+                  <span className="li-title">
                     {weekdayDate(s.date)}
                   </span>
-                  <span className="li-sub" style={{ display: 'block' }}>
+                  <span className="li-sub">
                     {bodyHeadline(s)}
                   </span>
                 </span>
@@ -209,12 +209,23 @@ export function SessionScreen({ date }: { date: string }) {
   const [saveName, setSaveName] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const openSave = () => {
+    setSaveError(null);
+    setSaveName(body?.routine ?? '');
+  };
   const saveRoutine = async () => {
     if (!body || !saveName?.trim()) return;
     const now = Date.now();
     const name = saveName.trim();
     const { routine: _r, ...rest } = cloneBody(body, { keepNotes: true });
-    await db.templates.add({ name, body: rest, createdAt: now, updatedAt: now });
+    try {
+      await db.templates.add({ name, body: rest, createdAt: now, updatedAt: now });
+    } catch (e) {
+      console.error('Saving routine failed', e);
+      setSaveError(`Couldn't save the routine (${e instanceof Error ? e.message : String(e)}). Your day is still saved. Try again.`);
+      return;
+    }
     update({ ...body, routine: name });
     setSaveName(null);
     setSavedMsg(`Saved routine “${name}”.`);
@@ -238,7 +249,7 @@ export function SessionScreen({ date }: { date: string }) {
     <div className="screen">
       <header className="top">
         <div className="top-row">
-          <button type="button" className="icon-btn plain" aria-label="Previous day" onClick={() => go('/day/' + shiftDay(date, -1))}>
+          <button type="button" className="icon-btn plain" aria-label="Previous day" onClick={() => go('/day/' + addDays(date, -1))}>
             <ChevronLeft size={22} />
           </button>
           <div className="title">
@@ -251,7 +262,7 @@ export function SessionScreen({ date }: { date: string }) {
               className="icon-btn plain"
               aria-label="Next day"
               onClick={() => {
-                const next = shiftDay(date, 1);
+                const next = addDays(date, 1);
                 go(next === today ? '/' : '/day/' + next);
               }}
             >
@@ -265,7 +276,7 @@ export function SessionScreen({ date }: { date: string }) {
               </button>
               {menuOpen && (
                 <div className="menu-pop" role="menu" onClick={() => setMenuOpen(false)}>
-                  <button type="button" role="menuitem" onClick={() => setSaveName(body.routine ?? '')}>
+                  <button type="button" role="menuitem" onClick={openSave}>
                     Save as routine
                   </button>
                   {!isToday && (
@@ -323,7 +334,7 @@ export function SessionScreen({ date }: { date: string }) {
         <>
           <SessionEditor body={body} onChange={update} library={library} date={date} sessions={sessions} open={open} onOpen={setOpen} />
           <DriveStatusLine />
-          <button type="button" className="btn secondary" onClick={() => setSaveName(body.routine ?? '')}>
+          <button type="button" className="btn secondary" onClick={openSave}>
             <BookmarkPlus size={16} /> Save as routine
           </button>
           {savedMsg && (
@@ -346,6 +357,11 @@ export function SessionScreen({ date }: { date: string }) {
           >
             <input className="text-input" autoFocus placeholder="Routine name, e.g. Push day" value={saveName} onChange={(e) => setSaveName(e.target.value)} />
             <p className="small-note">Saves today's exercises and numbers. Start it any day from the Today screen.</p>
+            {saveError && (
+              <p className="error" role="alert">
+                {saveError}
+              </p>
+            )}
             <button type="submit" className="btn accent" disabled={!saveName.trim()}>
               Save routine
             </button>

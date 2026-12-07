@@ -37,6 +37,13 @@ export function formatDateShort(key: string): string {
   });
 }
 
+/** The date key `n` days after `key` (negative = before), in local calendar days. */
+export function addDays(key: string, n: number): string {
+  const d = parseDateKey(key);
+  d.setDate(d.getDate() + n);
+  return toDateKey(d);
+}
+
 export function daysBetween(a: string, b: string): number {
   return Math.round((parseDateKey(b).getTime() - parseDateKey(a).getTime()) / 86_400_000);
 }

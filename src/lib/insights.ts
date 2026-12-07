@@ -8,10 +8,11 @@ import {
   normalizeName,
   prSets,
   setIsDone,
+  strengthEntries,
   type Bests,
   type HistoryPoint,
 } from './calc';
-import { parseDateKey, toDateKey } from './dates';
+import { addDays, parseDateKey, toDateKey } from './dates';
 
 // ---------- progress through a day ----------
 
@@ -54,7 +55,7 @@ export function bodyProgress(b: SessionBody): { warmup: Progress; workout: Progr
 // ---------- routines ----------
 
 const exerciseKeys = (b: SessionBody) =>
-  new Set([...b.workout.exercises, ...b.cooldown.core].map((e) => normalizeName(e.name)).filter(Boolean));
+  new Set(strengthEntries(b).map((e) => normalizeName(e.name)).filter(Boolean));
 
 /**
  * The routine a day was based on: the stored name (v1.2+), or for older days the routine whose
@@ -86,15 +87,14 @@ export function routineLastDone(sessions: Session[], templates: Template[]): Map
   return out;
 }
 
-/** The routine due next in the rotation: never done first, then the one done longest ago. */
-export function nextRoutine(sessions: Session[], templates: Template[]): Template | undefined {
-  const last = routineLastDone(sessions, templates);
+/** The routine due next in the rotation: never done first, then the one done longest ago. Pass `last` if already worked out. */
+export function nextRoutine(sessions: Session[], templates: Template[], last = routineLastDone(sessions, templates)): Template | undefined {
   const candidates = templates.filter((t) => exerciseKeys(t.body).size > 0 || t.body.warmup.cardio.length > 0);
   return [...candidates].sort((a, b) => (last.get(a.name) ?? '').localeCompare(last.get(b.name) ?? '') || a.name.localeCompare(b.name))[0];
 }
 
 export const exerciseNames = (b: SessionBody) =>
-  [...b.workout.exercises, ...b.cooldown.core].map((e) => e.name.trim()).filter(Boolean);
+  strengthEntries(b).map((e) => e.name.trim()).filter(Boolean);
 
 // ---------- PRs over time ----------
 
@@ -120,7 +120,7 @@ export function prTimeline(sessions: Session[]): PrEvent[] {
   // Running bests per exercise from the days so far (one pass, not a re-scan per entry).
   const bests = new Map<string, Bests>();
   for (const s of [...sessions].sort((a, b) => a.date.localeCompare(b.date))) {
-    for (const e of [...s.workout.exercises, ...s.cooldown.core]) {
+    for (const e of strengthEntries(s)) {
       const key = normalizeName(e.name);
       if (!key || !e.sets.some(isSetFilled)) continue;
       const prev = bests.get(key);
@@ -137,12 +137,6 @@ export function prCountByDate(events: PrEvent[]): Map<string, number> {
   return out;
 }
 
-export function daysAgoKey(today: string, days: number): string {
-  const d = parseDateKey(today);
-  d.setDate(d.getDate() - days);
-  return toDateKey(d);
-}
-
 // ---------- weekly stats ----------
 
 /** Monday of the week containing the date, as a date key. */
@@ -153,7 +147,7 @@ export function weekStart(date: string): string {
 }
 
 export function filledSetCount(b: SessionBody): number {
-  return [...b.workout.exercises, ...b.cooldown.core].reduce((a, e) => a + e.sets.filter(isSetFilled).length, 0);
+  return strengthEntries(b).reduce((a, e) => a + e.sets.filter(isSetFilled).length, 0);
 }
 
 /** Workouts and sets this week, and how many weeks in a row (up to this one) had a workout. */
@@ -163,10 +157,10 @@ export function weekStats(sessions: Session[], today: string): { workouts: numbe
   const weeks = new Set(sessions.filter((s) => s.date <= today).map((s) => weekStart(s.date)));
   let streak = 0;
   // A week with no workout yet doesn't break the streak until it's over.
-  let w = weeks.has(thisWeek) ? thisWeek : daysAgoKey(thisWeek, 7);
+  let w = weeks.has(thisWeek) ? thisWeek : addDays(thisWeek, -7);
   while (weeks.has(w)) {
     streak++;
-    w = daysAgoKey(w, 7);
+    w = addDays(w, -7);
   }
   return { workouts: inWeek.length, sets: inWeek.reduce((a, s) => a + filledSetCount(s), 0), streak };
 }

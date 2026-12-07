@@ -94,6 +94,7 @@ const isB64url = (s: unknown, min: number, max: number): s is string => typeof s
 export function parseSubscription(x: unknown): PushSubscriptionJSON {
   const s = x as PushSubscriptionJSON;
   check(s && typeof s.endpoint === 'string' && s.endpoint.length < 1000, 'subscription.endpoint');
+  check(URL.canParse(s.endpoint), 'subscription.endpoint must be a URL');
   const url = new URL(s.endpoint);
   check(url.protocol === 'https:' && PUSH_HOSTS.some((h) => h.test(url.hostname)), 'subscription.endpoint must be a known push service');
   check(isB64url(s.keys?.p256dh, 80, 100) && isB64url(s.keys?.auth, 16, 32), 'subscription.keys');
@@ -202,8 +203,7 @@ async function runRecord(env: Env, name: string, now: Date, push: typeof sendPus
     const { result, title, body, source } = delivered;
     if (result.gone) {
       // The phone unsubscribed or the browser data was cleared: forget it.
-      await env.REMINDERS.delete(name);
-      n.removed++;
+      if (await forgetIfSameSubscription(env, name, rec)) n.removed++;
       return;
     }
     rec.sent = [...rec.sent, slot.id].slice(-40);
@@ -213,8 +213,28 @@ async function runRecord(env: Env, name: string, now: Date, push: typeof sendPus
       rec.recent = [...rec.recent, body].slice(-15);
     }
   }
-  rec.updatedAt = Date.now();
-  await env.REMINDERS.put(name, JSON.stringify(rec));
+  await saveRunState(env, name, rec);
+}
+
+/**
+ * Writes what a send changed (sent ids, recent lines, log) onto the freshest copy of the record.
+ * Sending takes a few seconds (AI line + push), and the phone may change its settings or turn reminders
+ * off meanwhile: its changes win, and a record deleted meanwhile stays deleted.
+ */
+async function saveRunState(env: Env, name: string, rec: Rec): Promise<void> {
+  const raw = await env.REMINDERS.get(name);
+  if (!raw) return;
+  const fresh = JSON.parse(raw) as Rec;
+  await env.REMINDERS.put(name, JSON.stringify({ ...fresh, sent: rec.sent, recent: rec.recent, log: rec.log, updatedAt: Date.now() }));
+}
+
+/** Deletes a record whose push subscription is gone, unless the phone sent a new subscription meanwhile. */
+async function forgetIfSameSubscription(env: Env, name: string, rec: Rec): Promise<boolean> {
+  const raw = await env.REMINDERS.get(name);
+  if (!raw) return false;
+  if ((JSON.parse(raw) as Rec).subscription.endpoint !== rec.subscription.endpoint) return false;
+  await env.REMINDERS.delete(name);
+  return true;
 }
 
 /**
@@ -294,11 +314,12 @@ export async function handleRequest(req: Request, env: Env, push = sendPush): Pr
 
     const id = parts[1];
     if (!id || !/^[A-Za-z0-9_-]{8,40}$/.test(id)) return json({ error: 'Not found' }, 404, h);
+    // Read the body before the record, so the record is read and written back with no wait in between.
+    const body = parts.length === 2 && req.method === 'PUT' ? ((await req.json()) as Record<string, unknown>) : undefined;
     const rec = await authed(req, env, id);
     if (!rec) return json({ error: 'Not found' }, 404, h);
 
-    if (parts.length === 2 && req.method === 'PUT') {
-      const body = (await req.json()) as Record<string, unknown>;
+    if (body) {
       if (body.subscription !== undefined) rec.subscription = parseSubscription(body.subscription);
       if (body.schedule !== undefined) rec.schedule = parseSchedule(body.schedule);
       if (body.personalise !== undefined) rec.personalise = !!body.personalise;
@@ -317,16 +338,16 @@ export async function handleRequest(req: Request, env: Env, push = sendPush): Pr
     if (parts.length === 3 && parts[2] === 'test' && req.method === 'POST') {
       const today = localParts(new Date(), rec.schedule.tz).date;
       const slot: Slot = { kind: 'gym-30', gymDate: today, id: `test:${Date.now()}`, minutesBefore: 30, lateBy: 0 };
-      const { result, title, body, source } = await deliver(env, rec, slot, push);
+      const { result, title, body: line, source } = await deliver(env, rec, slot, push);
       if (result.gone) {
-        await env.REMINDERS.delete(`r:${id}`);
+        await forgetIfSameSubscription(env, `r:${id}`, rec);
         return json({ error: 'This phone’s notification subscription has expired. Turn reminders off and on again.' }, 410, h);
       }
-      addLog(rec, { at: Date.now(), kind: 'test', gymDate: today, outcome: result.ok ? 'sent' : 'failed', status: result.status, title, body, source });
-      if (result.ok) rec.recent = [...rec.recent, body].slice(-15);
-      await env.REMINDERS.put(`r:${id}`, JSON.stringify(rec));
+      addLog(rec, { at: Date.now(), kind: 'test', gymDate: today, outcome: result.ok ? 'sent' : 'failed', status: result.status, title, body: line, source });
+      if (result.ok) rec.recent = [...rec.recent, line].slice(-15);
+      await saveRunState(env, `r:${id}`, rec);
       if (!result.ok) return json({ error: `Push service answered ${result.status}` }, 502, h);
-      return json({ ok: true, title, body, source }, 200, h);
+      return json({ ok: true, title, body: line, source }, 200, h);
     }
 
     if (parts.length === 3 && parts[2] === 'log' && req.method === 'GET') {
@@ -335,7 +356,9 @@ export async function handleRequest(req: Request, env: Env, push = sendPush): Pr
 
     return json({ error: 'Not found' }, 404, h);
   } catch (e) {
-    if (e instanceof BadRequest || e instanceof SyntaxError || e instanceof TypeError) return json({ error: `Bad request: ${e.message}` }, 400, h);
+    // BadRequest = failed validation; SyntaxError = the body isn't JSON. Anything else is a bug here, not the phone's fault.
+    if (e instanceof BadRequest || e instanceof SyntaxError) return json({ error: `Bad request: ${e.message}` }, 400, h);
+    console.error('request failed', req.method, url.pathname, e);
     return json({ error: 'Server error' }, 500, h);
   }
 }
